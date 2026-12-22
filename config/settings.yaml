@@ -32,6 +32,7 @@ universe:
     ishares:
       enabled: true
       timeout_seconds: 30
+
       iwb_url: "https://www.ishares.com/us/products/239707/fund/latest-holdings.csv"
       iwr_url: "https://www.ishares.com/us/products/239718/fund/latest-holdings.csv"
 
