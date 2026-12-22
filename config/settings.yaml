@@ -32,10 +32,18 @@ universe:
           symbol_field: symbol
           source_name: FMP S&P 500
 
+<<<<<<< HEAD
         nasdaq:
           endpoint: nasdaq-constituent
           symbol_field: symbol
           source_name: FMP Nasdaq
+=======
+    ishares:
+      enabled: true
+      timeout_seconds: 30
+      iwb_url: "https://www.ishares.com/us/products/239707/fund/latest-holdings.csv"
+      iwr_url: "https://www.ishares.com/us/products/239718/fund/latest-holdings.csv"
+>>>>>>> 88244ea (Use current iShares holdings CSV endpoints)
 
     yahoo:
       enabled: false
