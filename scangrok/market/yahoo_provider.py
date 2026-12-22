@@ -1,4 +1,4 @@
-"""Yahoo Finance adapter for equity quotes and historical dollar liquidity."""
+"""Yahoo Finance adapter for batched equity quotes and historical dollar liquidity."""
 
 from __future__ import annotations
 
@@ -19,6 +19,7 @@ INTRADAY_INTERVAL = "1m"
 DAILY_PERIOD = "3mo"
 DAILY_INTERVAL = "1d"
 AVERAGE_DOLLAR_VOLUME_DAYS = 20
+DEFAULT_BATCH_SIZE = 100
 
 
 class MarketDataError(RuntimeError):
@@ -46,11 +47,18 @@ def _default_ticker_factory(ticker: str) -> Any:
     return yf.Ticker(ticker)
 
 
+def _default_download(tickers: Sequence[str], **kwargs: Any) -> pd.DataFrame:
+    """Import yfinance lazily and download a group of symbols in one request."""
+
+    import yfinance as yf
+
+    return yf.download(tickers=list(tickers), **kwargs)
+
+
 def _as_market_datetime(value: Any) -> datetime:
     """Convert a pandas timestamp without inventing a missing timezone."""
 
-    timestamp = pd.Timestamp(value)
-    return timestamp.to_pydatetime()
+    return pd.Timestamp(value).to_pydatetime()
 
 
 def _average_daily_dollar_volume(
@@ -87,12 +95,62 @@ def _average_daily_dollar_volume(
     return average if isfinite(average) and average > 0 else None
 
 
-class YahooFinanceMarketDataProvider:
-    """Fetch one-minute quote bars and 20-session dollar-volume averages.
+def _ticker_history(
+    downloaded: pd.DataFrame,
+    ticker: str,
+    requested_count: int,
+) -> pd.DataFrame:
+    """Extract one ticker's OHLCV frame across yfinance column layouts."""
 
-    The quote timestamp is the timestamp of Yahoo's latest one-minute bar,
-    not a guaranteed exchange-level tick timestamp. The tradeability engine
-    remains responsible for enforcing the configured freshness limit.
+    if not isinstance(downloaded, pd.DataFrame) or downloaded.empty:
+        return pd.DataFrame()
+
+    if not isinstance(downloaded.columns, pd.MultiIndex):
+        return downloaded if requested_count == 1 else pd.DataFrame()
+
+    for level in range(downloaded.columns.nlevels):
+        values = downloaded.columns.get_level_values(level)
+        if ticker in values:
+            selected = downloaded.xs(ticker, axis=1, level=level, drop_level=True)
+            if isinstance(selected, pd.Series):
+                return selected.to_frame()
+            if isinstance(selected.columns, pd.MultiIndex):
+                selected.columns = selected.columns.get_level_values(-1)
+            return selected
+
+    return pd.DataFrame()
+
+
+def _quote_from_history(
+    ticker: str,
+    intraday: pd.DataFrame,
+    daily: pd.DataFrame,
+    now: datetime,
+) -> QuoteSnapshot:
+    last_price: float | None = None
+    quote_timestamp: datetime | None = None
+
+    if not intraday.empty and "Close" in intraday.columns:
+        closes = pd.to_numeric(intraday["Close"], errors="coerce").dropna()
+        if not closes.empty:
+            candidate_price = float(closes.iloc[-1])
+            if isfinite(candidate_price) and candidate_price > 0:
+                last_price = candidate_price
+                quote_timestamp = _as_market_datetime(closes.index[-1])
+
+    return QuoteSnapshot(
+        ticker=ticker,
+        last_price=last_price,
+        average_daily_dollar_volume=_average_daily_dollar_volume(daily, now),
+        timestamp=quote_timestamp,
+    )
+
+
+class YahooFinanceMarketDataProvider:
+    """Fetch batched one-minute bars and 20-session dollar-volume averages.
+
+    Yahoo's timestamp is the latest one-minute bar timestamp, not a guaranteed
+    exchange-level tick timestamp. The tradeability engine enforces freshness.
     """
 
     provider_name = "yahoo_finance"
@@ -101,21 +159,29 @@ class YahooFinanceMarketDataProvider:
         self,
         ticker_factory: Callable[[str], Any] | None = None,
         clock: Callable[[], datetime] | None = None,
+        download: Callable[..., pd.DataFrame] | None = None,
+        batch_size: int = DEFAULT_BATCH_SIZE,
     ) -> None:
+        if isinstance(batch_size, bool) or not isinstance(batch_size, int) or batch_size < 1:
+            raise ValueError("batch_size must be a positive integer.")
         self._ticker_factory = ticker_factory or _default_ticker_factory
         self._clock = clock or (lambda: datetime.now(UTC))
+        self._download = download or _default_download
+        self._batch_size = batch_size
 
-    def fetch_quote(self, ticker: str) -> QuoteSnapshot:
-        """Fetch a quote and completed-session dollar-volume average."""
-
-        if not isinstance(ticker, str) or not ticker.strip():
-            raise ValueError("Ticker must be a non-empty string.")
-
-        symbol = ticker.strip().upper()
+    def _now(self) -> datetime:
         now = self._clock()
         if now.tzinfo is None or now.utcoffset() is None:
             raise ValueError("Provider clock must return a timezone-aware datetime.")
+        return now
 
+    def fetch_quote(self, ticker: str) -> QuoteSnapshot:
+        """Fetch one ticker, retained for compatibility and chunk fallback."""
+
+        if not isinstance(ticker, str) or not ticker.strip():
+            raise ValueError("Ticker must be a non-empty string.")
+        symbol = ticker.strip().upper()
+        now = self._now()
         instrument = self._ticker_factory(symbol)
         intraday = instrument.history(
             period=INTRADAY_PERIOD,
@@ -131,37 +197,15 @@ class YahooFinanceMarketDataProvider:
             actions=False,
             prepost=False,
         )
-
-        last_price: float | None = None
-        quote_timestamp: datetime | None = None
-
-        if (
-            isinstance(intraday, pd.DataFrame)
-            and not intraday.empty
-            and "Close" in intraday.columns
-        ):
-            closes = pd.to_numeric(intraday["Close"], errors="coerce").dropna()
-            if not closes.empty:
-                candidate_price = float(closes.iloc[-1])
-                if isfinite(candidate_price) and candidate_price > 0:
-                    last_price = candidate_price
-                    quote_timestamp = _as_market_datetime(closes.index[-1])
-
-        average_dollar_volume = (
-            _average_daily_dollar_volume(daily, now)
-            if isinstance(daily, pd.DataFrame)
-            else None
-        )
-
-        return QuoteSnapshot(
-            ticker=symbol,
-            last_price=last_price,
-            average_daily_dollar_volume=average_dollar_volume,
-            timestamp=quote_timestamp,
+        return _quote_from_history(
+            symbol,
+            intraday if isinstance(intraday, pd.DataFrame) else pd.DataFrame(),
+            daily if isinstance(daily, pd.DataFrame) else pd.DataFrame(),
+            now,
         )
 
     def fetch_quotes(self, tickers: Sequence[str]) -> MarketDataBatch:
-        """Fetch each ticker independently so one provider error is isolated."""
+        """Download symbols in bounded chunks, isolating failed chunks by ticker."""
 
         if isinstance(tickers, (str, bytes)) or not isinstance(tickers, Sequence):
             raise TypeError("tickers must be a sequence of ticker strings.")
@@ -171,21 +215,56 @@ class YahooFinanceMarketDataProvider:
         for ticker in tickers:
             if not isinstance(ticker, str) or not ticker.strip():
                 raise ValueError("Every ticker must be a non-empty string.")
-
             symbol = ticker.strip().upper()
             if symbol in seen:
                 raise ValueError(f"Duplicate ticker after normalization: {symbol}")
             seen.add(symbol)
             normalized_tickers.append(symbol)
 
+        now = self._now()
         quotes: dict[str, QuoteSnapshot] = {}
         errors: dict[str, str] = {}
 
-        for symbol in normalized_tickers:
+        for start in range(0, len(normalized_tickers), self._batch_size):
+            chunk = normalized_tickers[start : start + self._batch_size]
             try:
-                quotes[symbol] = self.fetch_quote(symbol)
+                intraday = self._download(
+                    chunk,
+                    period=INTRADAY_PERIOD,
+                    interval=INTRADAY_INTERVAL,
+                    auto_adjust=False,
+                    actions=False,
+                    prepost=False,
+                    group_by="ticker",
+                    progress=False,
+                    threads=True,
+                )
+                daily = self._download(
+                    chunk,
+                    period=DAILY_PERIOD,
+                    interval=DAILY_INTERVAL,
+                    auto_adjust=False,
+                    actions=False,
+                    prepost=False,
+                    group_by="ticker",
+                    progress=False,
+                    threads=True,
+                )
+                for symbol in chunk:
+                    quotes[symbol] = _quote_from_history(
+                        symbol,
+                        _ticker_history(intraday, symbol, len(chunk)),
+                        _ticker_history(daily, symbol, len(chunk)),
+                        now,
+                    )
             except (OSError, ValueError, TypeError, KeyError, IndexError, RuntimeError) as exc:
-                errors[symbol] = f"{type(exc).__name__}: {exc}"
+                # Retry independently so a single bad symbol does not discard
+                # all otherwise usable data from the failed batch.
+                for symbol in chunk:
+                    try:
+                        quotes[symbol] = self.fetch_quote(symbol)
+                    except (OSError, ValueError, TypeError, KeyError, IndexError, RuntimeError) as ticker_exc:
+                        errors[symbol] = f"{type(ticker_exc).__name__}: {ticker_exc}"
 
         return MarketDataBatch(
             provider=self.provider_name,
