@@ -466,10 +466,27 @@ class DynamicEquityUniverseSource:
                 "iwr",
                 lambda: self.ishares_source.fetch("iwr"),
             )
+            sp500 = self._get(
+                "sp500",
+                lambda: self.sp500_source.fetch("sp500"),
+            )
+            sp500_symbols = {
+                symbol.strip().upper() for symbol in sp500.symbols
+            }
+            symbols = tuple(
+                symbol for symbol in holdings.symbols
+                if symbol.strip().upper() not in sp500_symbols
+            )
+            timestamps = [
+                value for value in (
+                    holdings.retrieved_at,
+                    sp500.retrieved_at,
+                ) if value is not None
+            ]
             return UniverseListData(
-                symbols=holdings.symbols,
-                source="iShares IWR equity holdings (Russell Mid-Cap proxy)",
-                retrieved_at=holdings.retrieved_at,
+                symbols=symbols,
+                source="iShares IWR equity holdings minus S&P 500",
+                retrieved_at=max(timestamps) if timestamps else datetime.now(UTC),
             )
 
         if name == "russell1000_ex_sp500":
