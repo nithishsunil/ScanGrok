@@ -235,9 +235,18 @@ class IsharesHoldingsSource:
                 f"{normalized_name}: {exc}"
             ) from exc
 
-        if not response.text.strip():
+        response_text = response.text.strip()
+        if not response_text:
             raise RuntimeError(
                 f"iShares response for {normalized_name} is empty."
+            )
+
+        if response_text[:256].lower().startswith(
+            ("<!doctype html", "<html", "\\ufeff<!doctype html", "\\ufeff<html")
+        ):
+            raise RuntimeError(
+                f"iShares response for {normalized_name} is HTML, not CSV. "
+                "Check the holdings download URL."
             )
 
         rows = list(csv.reader(io.StringIO(response.text)))
