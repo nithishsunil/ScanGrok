@@ -89,8 +89,13 @@ def create_universe_service(
         )
         if datahub.get("enabled", True) is not True:
             raise ValueError("DataHub must be enabled for the S&P 500 source.")
-        if ishares.get("enabled", True) is not True:
-            raise ValueError("iShares must be enabled for Russell/Mid-Cap sources.")
+        if (
+            external_lists & {"russell1000_ex_sp500", "midcap"}
+            and ishares.get("enabled", True) is not True
+        ):
+            raise ValueError(
+                "iShares must be enabled for Russell/Mid-Cap sources."
+            )
 
         datahub_timeout = _positive_timeout(
             datahub.get("timeout_seconds", 20),
