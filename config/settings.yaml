@@ -1,0 +1,43 @@
+
+app:
+  name: ScanGrok
+  version: "16.0"
+  timezone: America/Los_Angeles
+
+universe:
+  cache:
+    enabled: true
+    directory: output/cache/universe
+    ttl_hours: 24
+
+  active_lists:
+    - sp500
+    - custom
+
+  max_tickers: 0
+
+  exclude_symbols: []
+
+  custom_symbols:
+    - AAPL
+    - MSFT
+    - NVDA
+
+  providers:
+    fmp:
+      enabled: true
+      timeout_seconds: 20
+      lists:
+        sp500:
+          endpoint: sp500-constituent
+          symbol_field: symbol
+          source_name: FMP S&P 500
+
+        nasdaq:
+          endpoint: nasdaq-constituent
+          symbol_field: symbol
+          source_name: FMP Nasdaq
+
+    yahoo:
+      enabled: false
+      role: fallback
