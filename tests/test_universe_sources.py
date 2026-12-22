@@ -108,7 +108,7 @@ def test_column_matching_is_case_insensitive():
 
 
 def test_datahub_csv_header_handles_utf8_bom():
-    source, _ = make_source(csv_text="\\ufeffSymbol,Company\\nAAPL,Apple\\n")
+    source, _ = make_source(csv_text="\ufeffSymbol,Company\nAAPL,Apple\n")
 
     result = source.fetch("sp500")
 
@@ -216,7 +216,7 @@ def test_ishares_header_handles_utf8_bom():
             )
         },
         session=FakeSession(
-            "\\ufeffTicker,Name,Asset Class\\nAAPL,Apple,Equity\\n"
+            "\ufeffTicker,Name,Asset Class\nAAPL,Apple,Equity\n"
         ),
     )
 
