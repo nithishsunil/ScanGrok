@@ -179,7 +179,7 @@ class YahooFinanceMarketDataProvider:
 
             try:
                 quotes[symbol] = self.fetch_quote(symbol)
-            except Exception as exc:  # provider failures are isolated per ticker
+            except (OSError, ValueError, TypeError, KeyError, IndexError, RuntimeError) as exc:
                 errors[symbol] = f"{type(exc).__name__}: {exc}"
 
         return MarketDataBatch(
