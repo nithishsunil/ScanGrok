@@ -107,6 +107,14 @@ def test_column_matching_is_case_insensitive():
     assert result.symbols[0] == "AAPL"
 
 
+def test_datahub_csv_header_handles_utf8_bom():
+    source, _ = make_source(csv_text="\\ufeffSymbol,Company\\nAAPL,Apple\\n")
+
+    result = source.fetch("sp500")
+
+    assert result.symbols == ("AAPL",)
+
+
 def test_unknown_list_rejected():
     source, _ = make_source()
 
@@ -197,6 +205,22 @@ def test_ishares_source_skips_metadata_and_non_equity_rows():
 
     result = source.fetch("iwb")
     assert result.symbols == ("AAPL", "MSFT")
+
+
+def test_ishares_header_handles_utf8_bom():
+    source = IsharesHoldingsSource(
+        {
+            "iwb": IsharesSourceConfig(
+                url="https://example.test/iwb.csv",
+                source_name="IWB",
+            )
+        },
+        session=FakeSession(
+            "\\ufeffTicker,Name,Asset Class\\nAAPL,Apple,Equity\\n"
+        ),
+    )
+
+    assert source.fetch("iwb").symbols == ("AAPL",)
 
 
 def test_ishares_source_is_case_insensitive():
