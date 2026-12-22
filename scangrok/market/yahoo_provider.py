@@ -166,17 +166,22 @@ class YahooFinanceMarketDataProvider:
         if isinstance(tickers, (str, bytes)) or not isinstance(tickers, Sequence):
             raise TypeError("tickers must be a sequence of ticker strings.")
 
-        quotes: dict[str, QuoteSnapshot] = {}
-        errors: dict[str, str] = {}
-
+        normalized_tickers: list[str] = []
+        seen: set[str] = set()
         for ticker in tickers:
             if not isinstance(ticker, str) or not ticker.strip():
                 raise ValueError("Every ticker must be a non-empty string.")
 
             symbol = ticker.strip().upper()
-            if symbol in quotes or symbol in errors:
+            if symbol in seen:
                 raise ValueError(f"Duplicate ticker after normalization: {symbol}")
+            seen.add(symbol)
+            normalized_tickers.append(symbol)
 
+        quotes: dict[str, QuoteSnapshot] = {}
+        errors: dict[str, str] = {}
+
+        for symbol in normalized_tickers:
             try:
                 quotes[symbol] = self.fetch_quote(symbol)
             except (OSError, ValueError, TypeError, KeyError, IndexError, RuntimeError) as exc:
