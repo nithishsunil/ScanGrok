@@ -5,7 +5,6 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from math import isfinite
 
-
 DEFAULT_WEIGHTS = {
     "relative_strength": 30.0,
     "setup_quality": 25.0,
@@ -135,9 +134,10 @@ def rank_candidates(
         elif upper_id.endswith("_BEARISH"):
             ranked["bearish"].append((candidate_id, result.score))
 
-    for direction, candidates_for_direction in ranked.items():
+    for candidates_for_direction in ranked.values():
         candidates_for_direction.sort(
             key=lambda item: (-item[1], item[0])
     )
+    
 
     return ranked
