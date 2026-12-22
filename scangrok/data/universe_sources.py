@@ -1,9 +1,10 @@
-"""HTTP CSV adapters for dynamic ticker-universe sources."""
+﻿"""HTTP CSV adapters for dynamic ticker-universe sources."""
 
 from __future__ import annotations
 
 import csv
 import io
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -166,7 +167,17 @@ class IsharesSourceConfig:
 
         if not self.equity_asset_class.strip():
             raise ValueError("Equity asset class cannot be empty.")
+        
+     
 
+
+def _normalize_ishares_ticker(value: str) -> str:
+    """Convert iShares share-class notation to canonical ticker notation."""
+    ticker = value.strip().upper()
+    match = re.fullmatch(r"([A-Z][A-Z0-9]*) ([A-Z])", ticker)
+    if match:
+        return f"{match.group(1)}.{match.group(2)}"
+    return ticker
 
 class IsharesHoldingsSource:
     """Fetch equity ticker symbols from iShares holdings CSV files.
@@ -291,7 +302,7 @@ class IsharesHoldingsSource:
             if len(row) <= max(ticker_index, asset_index):
                 continue
 
-            ticker = row[ticker_index].strip()
+            ticker = _normalize_ishares_ticker(row[ticker_index])
             asset_class = row[asset_index].strip().lower()
 
             if not ticker or asset_class != equity_value:
@@ -431,3 +442,5 @@ class DynamicEquityUniverseSource:
             )
 
         raise ValueError(f"Unknown dynamic universe list: {name!r}.")
+    
+    

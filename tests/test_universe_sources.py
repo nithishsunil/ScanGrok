@@ -316,3 +316,55 @@ def test_ishares_source_rejects_no_equity_holdings():
 
     with pytest.raises(RuntimeError, match="No equity holdings"):
         source.fetch("iwb")
+def test_ishares_normalizes_share_class_tickers():
+    content = (
+        "Ticker,Name,Asset Class\n"
+        "BRK B,Berkshire Hathaway,Equity\n"
+        "HEI A,Heico,Equity\n"
+        "MOG A,Moog,Equity\n"
+        "UHAL B,U-Haul,Equity\n"
+        "BF B,Brown-Forman,Equity\n"
+        "BF A,Brown-Forman,Equity\n"
+        "LEN B,Lennar,Equity\n"
+    )
+
+    source = IsharesHoldingsSource(
+        {
+            "iwb": IsharesSourceConfig(
+                url="https://example.test/iwb.csv",
+                source_name="IWB",
+            )
+        },
+        session=FakeSession(content),
+    )
+
+    result = source.fetch("iwb")
+
+    assert result.symbols == (
+        "BRK.B",
+        "HEI.A",
+        "MOG.A",
+        "UHAL.B",
+        "BF.B",
+        "BF.A",
+        "LEN.B",
+    )
+def test_ishares_does_not_rewrite_unrecognized_ticker_spacing():
+    content = (
+        "Ticker,Name,Asset Class\n"
+        "BAD TICKER X,Unknown Company,Equity\n"
+    )
+
+    source = IsharesHoldingsSource(
+        {
+            "iwb": IsharesSourceConfig(
+                url="https://example.test/iwb.csv",
+                source_name="IWB",
+            )
+        },
+        session=FakeSession(content),
+    )
+
+    result = source.fetch("iwb")
+
+    assert result.symbols == ("BAD TICKER X",)    
