@@ -207,6 +207,52 @@ def test_ishares_source_skips_metadata_and_non_equity_rows():
     assert result.symbols == ("AAPL", "MSFT")
 
 
+def test_ishares_latest_holdings_csv_skips_fund_metadata():
+    content = (
+        'iShares Russell 1000 ETF\\n'
+        'Fund Holdings as of,"Dec 18, 2026"\\n'
+        'Inception Date,"May 15, 2000"\\n'
+        'Shares Outstanding,"122,850,000.00"\\n'
+        'Stock,"-"\\n'
+        'Bond,"-"\\n'
+        'Cash,"-"\\n'
+        'Other,"-"\\n'
+        '""\\n'
+        'Ticker,Name,Type,Sector,Asset Class,Market Value\\n'
+        'AAPL,APPLE,EQUITY,Technology,Equity,100\\n'
+        'BIL,CASH,EQUITY,Cash,Cash,50\\n'
+        'MSFT,MICROSOFT,EQUITY,Technology,Equity,90\\n'
+    )
+    source = IsharesHoldingsSource(
+        {
+            "iwb": IsharesSourceConfig(
+                url="https://example.test/latest-holdings.csv",
+                source_name="IWB",
+            )
+        },
+        session=FakeSession(content),
+    )
+
+    assert source.fetch("iwb").symbols == ("AAPL", "MSFT")
+
+
+def test_ishares_source_rejects_html_response():
+    source = IsharesHoldingsSource(
+        {
+            "iwb": IsharesSourceConfig(
+                url="https://example.test/latest-holdings.csv",
+                source_name="IWB",
+            )
+        },
+        session=FakeSession(
+            "<!DOCTYPE html><html><body>Access denied</body></html>"
+        ),
+    )
+
+    with pytest.raises(RuntimeError, match="is HTML, not CSV"):
+        source.fetch("iwb")
+
+
 def test_ishares_header_handles_utf8_bom():
     source = IsharesHoldingsSource(
         {
