@@ -72,8 +72,9 @@ def _average_daily_dollar_volume(
         if index.tz is not None
         else index.date
     )
+    market_date = current_date.astimezone(MARKET_TIMEZONE).date()
     completed = dollar_volume.loc[
-        [session_date < current_date.date() for session_date in session_dates]
+        [session_date < market_date for session_date in session_dates]
     ]
     completed = completed[
         completed.map(lambda value: isfinite(float(value)) and value > 0)
