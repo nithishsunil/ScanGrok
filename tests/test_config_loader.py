@@ -47,12 +47,16 @@ def test_loads_settings_and_public_credentials(tmp_path, monkeypatch):
 
 def test_fmp_key_is_not_required(tmp_path, monkeypatch):
     settings_file = write_settings(tmp_path, VALID_SETTINGS)
+
     monkeypatch.delenv("FMP_API_KEY", raising=False)
+    monkeypatch.delenv("PUBLIC_ACCOUNT_NUMBER", raising=False)
+    monkeypatch.delenv("PUBLIC_SECRET_KEY", raising=False)
 
     settings = load_settings(settings_file, tmp_path / ".env")
 
     assert settings["credentials"]["public_account_number"] == ""
-
+    assert settings["credentials"]["public_secret_key"] == ""
+    assert "fmp_api_key" not in settings["credentials"]
 
 def test_missing_settings_file_rejected(tmp_path):
     with pytest.raises(ConfigurationError, match="does not exist"):

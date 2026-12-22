@@ -137,6 +137,15 @@ def test_custom_symbols_overlap_without_duplicate_scan(tmp_path):
     settings_path, env_path, payloads = write_config(
         tmp_path, "    - sp500\n    - custom"
     )
+
+    # Explicitly make NVDA a custom symbol as well as an S&P 500 member.
+    settings = settings_path.read_text(encoding="utf-8")
+    settings = settings.replace(
+        "  custom_symbols:\n    - TSLA",
+        "  custom_symbols:\n    - NVDA\n    - TSLA",
+    )
+    settings_path.write_text(settings, encoding="utf-8")
+
     service = create_universe_service(
         settings_path,
         env_path,
@@ -144,8 +153,10 @@ def test_custom_symbols_overlap_without_duplicate_scan(tmp_path):
     )
 
     result = service.get_snapshot()
+
     assert result.snapshot.symbols.count("NVDA") == 1
     assert result.snapshot.memberships["NVDA"] == ("sp500", "custom")
+    assert "TSLA" in result.snapshot.symbols
 
 
 def test_shared_provider_cache_resets_for_each_refresh(tmp_path):
