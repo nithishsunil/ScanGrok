@@ -428,3 +428,104 @@ class IsharesHoldingsSource:
             source=config.source_name,
             retrieved_at=datetime.now(UTC),
         )
+
+class DynamicEquityUniverseSource:
+    """Compose mutually exclusive S&P 500, Russell 1000 ex-S&P 500 and Mid-Cap lists.
+
+    DataHub supplies the S&P 500 reference set. iShares IWB/IWR holdings
+    are used as practical ETF-holdings proxies, not official index files.
+    The raw provider adapters remain unfiltered except for iShares equity
+    asset class; tradeability filters belong in a later scanner stage.
+    """
+
+    def __init__(
+        self,
+        sp500_source: HttpCsvUniverseSource,
+        ishares_source: IsharesHoldingsSource,
+        include_midcap: bool = False,
+    ) -> None:
+        if not isinstance(sp500_source, HttpCsvUniverseSource):
+            raise TypeError("sp500_source must be an HttpCsvUniverseSource.")
+        if not isinstance(ishares_source, IsharesHoldingsSource):
+            raise TypeError("ishares_source must be an IsharesHoldingsSource.")
+        if not isinstance(include_midcap, bool):
+            raise TypeError("include_midcap must be boolean.")
+
+        self.sp500_source = sp500_source
+        self.ishares_source = ishares_source
+        self.include_midcap = include_midcap
+        self._cache: dict[str, UniverseListData] = {}
+
+    def _get(self, key: str, loader: Any) -> UniverseListData:
+        if key not in self._cache:
+            self._cache[key] = loader()
+        return self._cache[key]
+
+    def fetch(self, list_name: str) -> UniverseListData:
+        """Return one derived list, fetching each raw source at most once."""
+
+        if not isinstance(list_name, str):
+            raise TypeError("list_name must be a string.")
+
+        name = list_name.strip().lower()
+
+        if name == "sp500":
+            return self._get(
+                "sp500",
+                lambda: self.sp500_source.fetch("sp500"),
+            )
+
+        if name == "midcap":
+            if not self.include_midcap:
+                raise ValueError("Mid-Cap universe is not enabled.")
+            holdings = self._get(
+                "iwr",
+                lambda: self.ishares_source.fetch("iwr"),
+            )
+            return UniverseListData(
+                symbols=holdings.symbols,
+                source="iShares IWR equity holdings (Russell Mid-Cap proxy)",
+                retrieved_at=holdings.retrieved_at,
+            )
+
+        if name == "russell1000_ex_sp500":
+            iwb = self._get(
+                "iwb",
+                lambda: self.ishares_source.fetch("iwb"),
+            )
+            sp500 = self._get(
+                "sp500",
+                lambda: self.sp500_source.fetch("sp500"),
+            )
+            excluded = {symbol.strip().upper() for symbol in sp500.symbols}
+            if self.include_midcap:
+                iwr = self._get(
+                    "iwr",
+                    lambda: self.ishares_source.fetch("iwr"),
+                )
+                excluded.update(
+                    symbol.strip().upper() for symbol in iwr.symbols
+                )
+
+            symbols = tuple(
+                symbol for symbol in iwb.symbols
+                if symbol.strip().upper() not in excluded
+            )
+            timestamps = [
+                value for value in (
+                    iwb.retrieved_at,
+                    sp500.retrieved_at,
+                ) if value is not None
+            ]
+            if self.include_midcap and iwr.retrieved_at is not None:
+                timestamps.append(iwr.retrieved_at)
+            return UniverseListData(
+                symbols=symbols,
+                source=(
+                    "iShares IWB equity holdings minus S&P 500"
+                    + (" and IWR Mid-Cap" if self.include_midcap else "")
+                ),
+                retrieved_at=max(timestamps) if timestamps else datetime.now(UTC),
+            )
+
+        raise ValueError(f"Unknown dynamic universe list: {name!r}.")
