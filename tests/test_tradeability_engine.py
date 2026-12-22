@@ -238,3 +238,17 @@ def test_naive_current_time_rejected():
 def test_invalid_ticker_sequence_rejected():
     with pytest.raises(TypeError, match="sequence"):
         filter_tradeable_tickers("AAPL", {}, now=NOW)
+
+
+def test_quote_ticker_must_match_mapping_key():
+    with pytest.raises(ValueError, match="does not match key"):
+        filter_tradeable_tickers(
+            ["AAPL"],
+            {"AAPL": make_quote("MSFT")},
+            now=NOW,
+        )
+
+
+def test_non_string_ticker_rejected():
+    with pytest.raises(TypeError, match="Ticker must be a string"):
+        evaluate_quote(123, make_quote(), now=NOW)
