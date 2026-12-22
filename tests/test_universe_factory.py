@@ -129,6 +129,9 @@ def test_midcap_is_separate_and_removed_from_russell_bucket(tmp_path):
     assert result.snapshot.memberships["MID1"] == ("midcap",)
     assert result.snapshot.memberships["NVDA"] == ("sp500",)
     assert result.snapshot.memberships["AMZN"] == ("midcap",)
+    assert "AMZN" not in result.snapshot.memberships.get(
+        "russell1000_ex_sp500", ()
+    )
     assert result.snapshot.memberships["AAPL"] == ("sp500",)
     assert len(session.calls) == 3
 
