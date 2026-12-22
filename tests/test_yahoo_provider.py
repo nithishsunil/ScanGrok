@@ -125,6 +125,9 @@ def test_fetch_quotes_isolates_provider_errors():
     provider = YahooFinanceMarketDataProvider(
         ticker_factory=factory,
         clock=lambda: now,
+        download=lambda tickers, **kwargs: (_ for _ in ()).throw(
+            RuntimeError("batch endpoint unavailable")
+        ),
     )
 
     batch = provider.fetch_quotes(["AAPL", "BAD"])
@@ -154,3 +157,71 @@ def test_fetch_quote_rejects_naive_provider_clock():
 
     with pytest.raises(ValueError, match="timezone-aware"):
         provider.fetch_quote("AAPL")
+
+
+
+def test_fetch_quotes_downloads_in_configured_chunks():
+    now = datetime(2026, 12, 22, 16, 0, tzinfo=UTC)
+    timestamp = pd.Timestamp("2026-12-22 10:00", tz="America/New_York")
+    calls = []
+
+    def download(tickers, **kwargs):
+        calls.append((list(tickers), kwargs))
+        frames = {}
+        for symbol in tickers:
+            if kwargs["interval"] == "1m":
+                frames[symbol] = pd.DataFrame(
+                    {"Close": [101.0 if symbol == "AAPL" else 202.0]},
+                    index=pd.DatetimeIndex([timestamp]),
+                )
+            else:
+                frames[symbol] = _daily_history(now)
+        return pd.concat(frames, axis=1)
+
+    provider = YahooFinanceMarketDataProvider(
+        clock=lambda: now,
+        download=download,
+        batch_size=2,
+    )
+
+    batch = provider.fetch_quotes(["AAPL", "MSFT", "NVDA"])
+
+    assert list(batch.quotes) == ["AAPL", "MSFT", "NVDA"]
+    assert batch.errors == {}
+    assert batch.quotes["AAPL"].last_price == pytest.approx(101.0)
+    assert batch.quotes["MSFT"].last_price == pytest.approx(202.0)
+    assert len(calls) == 4
+    assert [call[0] for call in calls] == [
+        ["AAPL", "MSFT"],
+        ["AAPL", "MSFT"],
+        ["NVDA"],
+        ["NVDA"],
+    ]
+    assert all(call[1]["progress"] is False for call in calls)
+
+
+def test_fetch_quotes_keeps_missing_symbol_data_as_missing_quote():
+    now = datetime(2026, 12, 22, 16, 0, tzinfo=UTC)
+
+    def download(tickers, **kwargs):
+        # Yahoo can omit a symbol entirely from a partial batch response.
+        if kwargs["interval"] == "1m":
+            return pd.DataFrame()
+        return pd.DataFrame()
+
+    provider = YahooFinanceMarketDataProvider(
+        clock=lambda: now,
+        download=download,
+    )
+
+    batch = provider.fetch_quotes(["AAPL", "MSFT"])
+
+    assert set(batch.quotes) == {"AAPL", "MSFT"}
+    assert batch.errors == {}
+    assert all(quote.last_price is None for quote in batch.quotes.values())
+    assert all(quote.timestamp is None for quote in batch.quotes.values())
+
+
+def test_provider_rejects_invalid_batch_size():
+    with pytest.raises(ValueError, match="batch_size"):
+        YahooFinanceMarketDataProvider(batch_size=0)
