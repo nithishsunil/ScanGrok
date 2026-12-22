@@ -32,8 +32,8 @@ universe:
     ishares:
       enabled: true
       timeout_seconds: 30
-      iwb_url: "https://www.ishares.com/us/products/239707/ishares-russell-1000-etf/1467271812596.ajax?fileType=csv&fileName=IWB_holdings&dataType=fund"
-      iwr_url: "https://www.ishares.com/us/products/239718/ishares-russell-midcap-etf/1467271812596.ajax?fileType=csv&fileName=IWR_holdings&dataType=fund"
+      iwb_url: "https://www.ishares.com/us/products/239707/fund/latest-holdings.csv"
+      iwr_url: "https://www.ishares.com/us/products/239718/fund/latest-holdings.csv"
 
   # Add "midcap" to active_lists to enable the separate IWR bucket.
   # When enabled, IWR symbols are removed from Russell 1000 ex-S&P 500.
