@@ -15,7 +15,6 @@ from scangrok.data.universe_sources import (
 )
 
 
-
 class FakeResponse:
     def __init__(self, text: str) -> None:
         self.text = text
@@ -28,9 +27,11 @@ class FakeSession:
     def __init__(self, text: str) -> None:
         self.text = text
 
-    def get(self, url: str, **kwargs):
+    def get(self, url: str, **kwargs: object) -> FakeResponse:
         return FakeResponse(self.text)
-\n\nCSV_CONTENT = """Symbol,Company
+
+
+CSV_CONTENT = """Symbol,Company
 AAPL,Apple Inc.
 MSFT,Microsoft Corp.
 NVDA,NVIDIA Corp.
