@@ -134,6 +134,114 @@ class HttpCsvUniverseSource:
             source=config.source_name,
             retrieved_at=datetime.now(UTC),
         )
+        
+@dataclass(frozen=True)
+class FmpJsonSourceConfig:
+    """Configuration for one FMP JSON constituent endpoint."""
+
+    endpoint: str
+    symbol_field: str = "symbol"
+    source_name: str = "Financial Modeling Prep"
+    timeout_seconds: float = 20.0
+
+    def __post_init__(self) -> None:
+        if not self.endpoint.strip():
+            raise ValueError("FMP endpoint cannot be empty.")
+
+        if not self.symbol_field.strip():
+            raise ValueError("FMP symbol field cannot be empty.")
+
+        if not self.source_name.strip():
+            raise ValueError("FMP source name cannot be empty.")
+
+        if (
+            isinstance(self.timeout_seconds, bool)
+            or self.timeout_seconds <= 0
+        ):
+            raise ValueError("Timeout must be greater than zero.")
+
+
+class FmpUniverseSource:
+    """Fetch index constituents from configured FMP JSON endpoints."""
+
+    BASE_URL = "https://financialmodelingprep.com/stable"
+
+    def __init__(
+        self,
+        api_key: str,
+        configurations: Mapping[str, FmpJsonSourceConfig],
+        session: HttpSession | None = None,
+    ) -> None:
+        if not isinstance(api_key, str) or not api_key.strip():
+            raise ValueError("A non-empty FMP API key is required.")
+
+        if not isinstance(configurations, Mapping):
+            raise TypeError("configurations must be a mapping.")
+
+        self.api_key = api_key.strip()
+        self.configurations = {
+            name.strip().lower(): config
+            for name, config in configurations.items()
+        }
+        self.session = session or requests.Session()
+
+    def fetch(self, list_name: str) -> UniverseListData:
+        """Fetch one configured constituent list."""
+
+        if not isinstance(list_name, str):
+            raise TypeError("list_name must be a string.")
+
+        normalized_name = list_name.strip().lower()
+        config = self.configurations.get(normalized_name)
+
+        if config is None:
+            raise ValueError(
+                f"No FMP configuration found for {normalized_name!r}."
+            )
+
+        url = f"{self.BASE_URL}/{config.endpoint.lstrip('/')}"
+
+        try:
+            response = self.session.get(
+                url,
+                params={"apikey": self.api_key},
+                timeout=config.timeout_seconds,
+            )
+            response.raise_for_status()
+            payload = response.json()
+        except requests.RequestException as exc:
+            raise RuntimeError(
+                f"FMP request failed for {normalized_name}: {exc}"
+            ) from exc
+        except ValueError as exc:
+            raise RuntimeError(
+                f"FMP returned invalid JSON for {normalized_name}."
+            ) from exc
+
+        if not isinstance(payload, list) or not payload:
+            raise RuntimeError(
+                f"FMP returned no constituent rows for {normalized_name}."
+            )
+
+        symbols: list[str] = []
+
+        for row in payload:
+            if not isinstance(row, dict):
+                raise TypeError(
+                    f"FMP returned an invalid row for {normalized_name}."
+                )
+
+            symbol = row.get(config.symbol_field)
+
+            # Preserve malformed/missing values so UniverseManager can
+            # record them in its invalid_symbols audit field.
+            symbols.append(symbol if isinstance(symbol, str) else "")
+
+        return UniverseListData(
+            symbols=tuple(symbols),
+            source=config.source_name,
+            retrieved_at=datetime.now(UTC),
+        )
 
 @dataclass(frozen=True)
 class IsharesSourceConfig:
