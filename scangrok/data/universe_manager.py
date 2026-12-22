@@ -146,6 +146,15 @@ class UniverseManager:
 
         excluded = set(self.config.exclude_symbols)
 
+        # Shared providers can cache raw downloads during this build only.
+        prepared_sources: set[int] = set()
+        for source in self.sources.values():
+            if id(source) not in prepared_sources:
+                prepared_sources.add(id(source))
+                begin_build = getattr(source, "begin_build", None)
+                if callable(begin_build):
+                    begin_build()
+
         for list_name in self.config.active_lists:
             if list_name == "custom":
                 data = UniverseListData(
