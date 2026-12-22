@@ -1,4 +1,3 @@
-
 """Load and validate ScanGrok application configuration."""
 
 from __future__ import annotations
@@ -20,7 +19,7 @@ def load_settings(
     settings_path: str | Path = "config/settings.yaml",
     env_path: str | Path = ".env",
 ) -> dict[str, Any]:
-    """Load YAML settings and environment credentials."""
+    """Load YAML settings and Public.com environment credentials."""
 
     settings_file = Path(settings_path)
     environment_file = Path(env_path)
@@ -46,7 +45,6 @@ def load_settings(
         )
 
     settings = dict(settings)
-
     universe = settings.get("universe")
     if not isinstance(universe, Mapping):
         raise ConfigurationError(
@@ -66,9 +64,7 @@ def load_settings(
             "universe.active_lists must be a non-empty list of names."
         )
 
-    if len({name.strip().lower() for name in active_lists}) != len(
-        active_lists
-    ):
+    if len({name.strip().lower() for name in active_lists}) != len(active_lists):
         raise ConfigurationError(
             "Duplicate active universe lists are not allowed."
         )
@@ -95,20 +91,7 @@ def load_settings(
             "universe.providers configuration is required."
         )
 
-    fmp = providers.get("fmp", {})
-    if not isinstance(fmp, Mapping):
-        raise ConfigurationError(
-            "universe.providers.fmp must be a mapping."
-        )
-
-    fmp_enabled = fmp.get("enabled", False)
-    if not isinstance(fmp_enabled, bool):
-        raise ConfigurationError(
-            "universe.providers.fmp.enabled must be boolean."
-        )
-
     settings["credentials"] = {
-        "fmp_api_key": os.getenv("FMP_API_KEY", "").strip(),
         "public_account_number": os.getenv(
             "PUBLIC_ACCOUNT_NUMBER", ""
         ).strip(),
@@ -116,10 +99,4 @@ def load_settings(
             "PUBLIC_SECRET_KEY", ""
         ).strip(),
     }
-
-    if fmp_enabled and not settings["credentials"]["fmp_api_key"]:
-        raise ConfigurationError(
-            "FMP is enabled but FMP_API_KEY is not configured."
-        )
-
     return settings
