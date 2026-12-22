@@ -257,7 +257,7 @@ class YahooFinanceMarketDataProvider:
                         _ticker_history(daily, symbol, len(chunk)),
                         now,
                     )
-            except (OSError, ValueError, TypeError, KeyError, IndexError, RuntimeError) as exc:
+            except (OSError, ValueError, TypeError, KeyError, IndexError, RuntimeError):
                 # Retry independently so a single bad symbol does not discard
                 # all otherwise usable data from the failed batch.
                 for symbol in chunk:
