@@ -108,6 +108,8 @@ def evaluate_quote(
     """Evaluate one ticker; missing, stale, or invalid quotes are rejected."""
 
     selected_config = config or TradeabilityConfig()
+    if not isinstance(ticker, str):
+        raise TypeError("Ticker must be a string.")
     current_time = now or datetime.now(UTC)
     if current_time.tzinfo is None or current_time.utcoffset() is None:
         raise ValueError("now must be timezone-aware.")
@@ -229,6 +231,10 @@ def filter_tradeable_tickers(
             )
         if not isinstance(quote, QuoteSnapshot):
             raise TypeError(f"Quote for {normalized} must be a QuoteSnapshot.")
+        if quote.ticker.strip().upper() != normalized:
+            raise ValueError(
+                f"Quote ticker {quote.ticker!r} does not match key {ticker!r}."
+            )
         normalized_quotes[normalized] = quote
 
     decisions = tuple(
