@@ -1,4 +1,4 @@
-﻿"""HTTP CSV adapters for dynamic ticker-universe sources."""
+"""HTTP CSV adapters for dynamic ticker-universe sources."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ class HttpSession(Protocol):
     """Minimal HTTP session interface used by universe sources."""
 
     def get(self, url: str, **kwargs: Any) -> HttpResponse: ...
-    
+
 @dataclass(frozen=True)
 class CsvSourceConfig:
     """Configuration for one remote CSV constituent list."""
@@ -134,7 +134,7 @@ class HttpCsvUniverseSource:
             source=config.source_name,
             retrieved_at=datetime.now(UTC),
         )
-        
+
 @dataclass(frozen=True)
 class IsharesSourceConfig:
     """Configuration for one iShares ETF holdings CSV."""
@@ -167,8 +167,8 @@ class IsharesSourceConfig:
 
         if not self.equity_asset_class.strip():
             raise ValueError("Equity asset class cannot be empty.")
-        
-     
+
+
 
 
 def _normalize_ishares_ticker(value: str) -> str:
@@ -442,5 +442,5 @@ class DynamicEquityUniverseSource:
             )
 
         raise ValueError(f"Unknown dynamic universe list: {name!r}.")
-    
-    
+
+

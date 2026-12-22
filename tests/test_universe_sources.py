@@ -367,4 +367,4 @@ def test_ishares_does_not_rewrite_unrecognized_ticker_spacing():
 
     result = source.fetch("iwb")
 
-    assert result.symbols == ("BAD TICKER X",)    
+    assert result.symbols == ("BAD TICKER X",)
