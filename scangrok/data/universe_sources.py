@@ -134,7 +134,7 @@ class HttpCsvUniverseSource:
             source=config.source_name,
             retrieved_at=datetime.now(UTC),
         )
-        
+
 @dataclass(frozen=True)
 class FmpJsonSourceConfig:
     """Configuration for one FMP JSON constituent endpoint."""
