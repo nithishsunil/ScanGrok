@@ -10,9 +10,27 @@ import requests
 from scangrok.data.universe_sources import (
     CsvSourceConfig,
     HttpCsvUniverseSource,
+    IsharesHoldingsSource,
+    IsharesSourceConfig,
 )
 
-CSV_CONTENT = """Symbol,Company
+
+
+class FakeResponse:
+    def __init__(self, text: str) -> None:
+        self.text = text
+
+    def raise_for_status(self) -> None:
+        return None
+
+
+class FakeSession:
+    def __init__(self, text: str) -> None:
+        self.text = text
+
+    def get(self, url: str, **kwargs):
+        return FakeResponse(self.text)
+\n\nCSV_CONTENT = """Symbol,Company
 AAPL,Apple Inc.
 MSFT,Microsoft Corp.
 NVDA,NVIDIA Corp.
