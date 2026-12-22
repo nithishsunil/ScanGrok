@@ -209,19 +209,19 @@ def test_ishares_source_skips_metadata_and_non_equity_rows():
 
 def test_ishares_latest_holdings_csv_skips_fund_metadata():
     content = (
-        'iShares Russell 1000 ETF\\n'
-        'Fund Holdings as of,"Dec 18, 2026"\\n'
-        'Inception Date,"May 15, 2000"\\n'
-        'Shares Outstanding,"122,850,000.00"\\n'
-        'Stock,"-"\\n'
-        'Bond,"-"\\n'
-        'Cash,"-"\\n'
-        'Other,"-"\\n'
-        '""\\n'
-        'Ticker,Name,Type,Sector,Asset Class,Market Value\\n'
-        'AAPL,APPLE,EQUITY,Technology,Equity,100\\n'
-        'BIL,CASH,EQUITY,Cash,Cash,50\\n'
-        'MSFT,MICROSOFT,EQUITY,Technology,Equity,90\\n'
+        'iShares Russell 1000 ETF\n'
+        'Fund Holdings as of,"Dec 18, 2026"\n'
+        'Inception Date,"May 15, 2000"\n'
+        'Shares Outstanding,"122,850,000.00"\n'
+        'Stock,"-"\n'
+        'Bond,"-"\n'
+        'Cash,"-"\n'
+        'Other,"-"\n'
+        '""\n'
+        'Ticker,Name,Type,Sector,Asset Class,Market Value\n'
+        'AAPL,APPLE,EQUITY,Technology,Equity,100\n'
+        'BIL,CASH,EQUITY,Cash,Cash,50\n'
+        'MSFT,MICROSOFT,EQUITY,Technology,Equity,90\n'
     )
     source = IsharesHoldingsSource(
         {
