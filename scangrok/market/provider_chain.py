@@ -8,7 +8,7 @@ from math import isfinite
 from collections.abc import Callable
 from typing import Protocol
 
-from scangrok.market.yahoo_provider import MarketDataBatch
+from scangrok.market.data_models import MarketDataBatch
 from scangrok.scanner.tradeability_engine import QuoteSnapshot
 
 
