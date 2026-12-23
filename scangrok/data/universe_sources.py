@@ -348,6 +348,10 @@ class DynamicEquityUniverseSource:
         self.include_midcap = include_midcap
         self._cache: dict[str, UniverseListData] = {}
 
+    def begin_build(self) -> None:
+        """Clear memoized provider results before a new universe refresh."""
+        self._cache.clear()
+
     def _get(self, key: str, loader: Any) -> UniverseListData:
         if key not in self._cache:
             self._cache[key] = loader()
