@@ -95,7 +95,7 @@ def valid_payload():
         "positive_factors": ["RSI in bullish zone"],
         "risk_factors": ["Volume is declining"],
         "veto": False,
-        "veto_reason": None,
+        "veto_reason": "",
     }
 
 
@@ -160,3 +160,46 @@ def test_non_json_candidate_rejected_before_api_call():
         analyst.analyze({"bad": object()})
 
     assert fake.models.calls == []
+
+
+
+def test_client_loads_models_from_application_settings(monkeypatch):
+    monkeypatch.setenv("SCAN_GEMINI_KEY", "test-key")
+    fake = FakeClient(["ok"])
+    client = GeminiLLMClient.from_settings(
+        {
+            "ai": {
+                "enabled": True,
+                "provider": "gemini",
+                "api_key_env": "SCAN_GEMINI_KEY",
+                "models": {
+                    "fast": "custom-fast",
+                    "fast_fallback": "custom-fallback",
+                },
+                "generation": {
+                    "temperature": 0.1,
+                    "max_output_tokens": 500,
+                },
+            }
+        },
+        client=fake,
+    )
+
+    result = client.generate("prompt")
+
+    assert result.model == "custom-fast"
+    assert fake.models.calls[0]["config"]["temperature"] == 0.1
+    assert fake.models.calls[0]["config"]["max_output_tokens"] == 500
+
+
+def test_client_rejects_disabled_ai_settings():
+    with pytest.raises(ValueError, match="disabled"):
+        GeminiLLMClient.from_settings({"ai": {"enabled": False}}, client=FakeClient(["ok"]))
+
+
+def test_client_rejects_unsupported_provider():
+    with pytest.raises(ValueError, match="Only the Gemini"):
+        GeminiLLMClient.from_settings(
+            {"ai": {"enabled": True, "provider": "openai"}},
+            client=FakeClient(["ok"]),
+        )
