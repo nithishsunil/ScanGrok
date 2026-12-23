@@ -47,7 +47,9 @@ def _timestamp(value: Any) -> datetime | None:
     if not isinstance(value, str):
         raise PublicOptionsDataError("Invalid option lastTimestamp.")
     try:
-        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+        # Keep explicit Z-to-UTC normalization; removing it can change parsing
+        # behavior on Python versions that do not accept the Z suffix.
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))  # noqa: FURB162
     except ValueError as exc:
         raise PublicOptionsDataError("Invalid option lastTimestamp.") from exc
 
