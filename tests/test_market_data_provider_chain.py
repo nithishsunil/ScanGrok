@@ -66,7 +66,15 @@ def test_fresh_public_price_is_enriched_with_yahoo_liquidity():
     yahoo = StubProvider(
         batch(
             "yahoo_finance",
-            {"AAPL": quote("AAPL", price=200.0, adv=35_000_000, price_provider="yahoo_finance", liquidity_provider="yahoo_finance")},
+            {
+                "AAPL": quote(
+                    "AAPL",
+                    price=200.0,
+                    adv=35_000_000,
+                    price_provider="yahoo_finance",
+                    liquidity_provider="yahoo_finance",
+                )
+            },
         )
     )
 
@@ -89,7 +97,15 @@ def test_stale_public_quote_uses_complete_yahoo_quote():
     yahoo = StubProvider(
         batch(
             "yahoo_finance",
-            {"MSFT": quote("MSFT", price=420.0, adv=45_000_000, price_provider="yahoo_finance", liquidity_provider="yahoo_finance")},
+            {
+                "MSFT": quote(
+                    "MSFT",
+                    price=420.0,
+                    adv=45_000_000,
+                    price_provider="yahoo_finance",
+                    liquidity_provider="yahoo_finance",
+                )
+            },
         )
     )
 
@@ -106,7 +122,15 @@ def test_primary_provider_outage_uses_yahoo_for_requested_tickers():
     yahoo = StubProvider(
         batch(
             "yahoo_finance",
-            {"NVDA": quote("NVDA", price=140.0, adv=60_000_000, price_provider="yahoo_finance", liquidity_provider="yahoo_finance")},
+            {
+                "NVDA": quote(
+                    "NVDA",
+                    price=140.0,
+                    adv=60_000_000,
+                    price_provider="yahoo_finance",
+                    liquidity_provider="yahoo_finance",
+                )
+            },
         )
     )
 
