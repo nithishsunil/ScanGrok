@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from math import isfinite
 from typing import Any
@@ -33,6 +33,7 @@ class MarketDataBatch:
     provider: str
     quotes: dict[str, QuoteSnapshot]
     errors: dict[str, str]
+    fallbacks: dict[str, str] = field(default_factory=dict)
 
     @property
     def tickers_requested(self) -> int:
@@ -143,6 +144,8 @@ def _quote_from_history(
         last_price=last_price,
         average_daily_dollar_volume=_average_daily_dollar_volume(daily, now),
         timestamp=quote_timestamp,
+        price_provider="yahoo_finance",
+        liquidity_provider="yahoo_finance",
     )
 
 
