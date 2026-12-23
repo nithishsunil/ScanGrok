@@ -40,7 +40,7 @@ def run_scan(
     Report rendering/writing errors are captured in warnings and never replace
     or mutate the deterministic ScanBatch result.
     """
-    settings = load_settings(settings_path=settings_path, env_path=env_path)
+    load_settings(settings_path=settings_path, env_path=env_path)
     warnings: list[str] = []
     universe_origin = "explicit_tickers"
     universe_stale = False
