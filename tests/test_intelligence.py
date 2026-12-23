@@ -6,13 +6,13 @@ from types import SimpleNamespace
 import pytest
 
 from scangrok.intelligence.llm_client import (
+    GeminiLLMClient,
     LLMConfig,
     LLMGenerationError,
-    GeminiLLMClient,
 )
 from scangrok.intelligence.market_analyst import (
-    MarketAnalyst,
     MarketAnalysisError,
+    MarketAnalyst,
 )
 
 
