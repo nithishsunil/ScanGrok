@@ -6,7 +6,6 @@ from scangrok.market.provider_chain import FallbackMarketDataProvider
 from scangrok.market.yahoo_provider import MarketDataBatch
 from scangrok.scanner.tradeability_engine import QuoteSnapshot
 
-
 NOW = datetime(2026, 12, 22, 17, 0, tzinfo=UTC)
 
 
