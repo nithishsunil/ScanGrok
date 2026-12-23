@@ -47,6 +47,10 @@ class PublicMarketDataProvider:
     def __init__(self, client: PublicApiClient) -> None:
         self._client = client
 
+    def close(self) -> None:
+        """Close the underlying Public API client when it owns resources."""
+        self._client.close()
+
     def fetch_quotes(self, tickers: Sequence[str]) -> MarketDataBatch:
         if isinstance(tickers, (str, bytes)) or not isinstance(tickers, Sequence):
             raise TypeError("tickers must be a sequence of ticker strings.")
