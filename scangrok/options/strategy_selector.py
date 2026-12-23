@@ -5,14 +5,19 @@ target or option-pricing model. This implementation evaluates debit spreads.
 """
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 from typing import Protocol
 
 from scangrok.brokerage.options_models import OptionChain, OptionContractQuote
-from scangrok.options.chain_validator import OptionEligibilityConfig, RejectedOption, select_eligible_contracts
+from scangrok.brokerage.public_provider import PublicApiError
+from scangrok.options.chain_validator import (
+    OptionEligibilityConfig,
+    RejectedOption,
+    select_eligible_contracts,
+)
 from scangrok.scanner.dual_style_engine import Direction, SetupResult, SetupStatus
 
 
@@ -247,6 +252,6 @@ def evaluate_qualified_setups(
                 setup, chain_cache[cache_key], config=config,
                 min_reward_risk_ratio=min_reward_risk_ratio,
             ))
-        except Exception as exc:  # isolate provider failures to one setup
+        except (PublicApiError, ValueError, TypeError) as exc:  # isolate data/provider failures
             errors[key] = str(exc)
     return QualifiedOptionsBatch(tuple(results), errors)
