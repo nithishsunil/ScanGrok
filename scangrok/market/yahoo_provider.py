@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from math import isfinite
 from typing import Any
@@ -11,6 +10,7 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
+from scangrok.market.data_models import MarketDataBatch
 from scangrok.scanner.tradeability_engine import QuoteSnapshot
 
 MARKET_TIMEZONE = ZoneInfo("America/New_York")
@@ -24,20 +24,6 @@ DEFAULT_BATCH_SIZE = 100
 
 class MarketDataError(RuntimeError):
     """Raised when a provider cannot produce usable market data."""
-
-
-@dataclass(frozen=True)
-class MarketDataBatch:
-    """Quotes and per-symbol errors returned by one provider request."""
-
-    provider: str
-    quotes: dict[str, QuoteSnapshot]
-    errors: dict[str, str]
-    fallbacks: dict[str, str] = field(default_factory=dict)
-
-    @property
-    def tickers_requested(self) -> int:
-        return len(set(self.quotes) | set(self.errors))
 
 
 def _default_ticker_factory(ticker: str) -> Any:
