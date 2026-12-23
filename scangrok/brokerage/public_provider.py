@@ -6,9 +6,9 @@ No order-entry, replacement, or cancellation methods are implemented.
 
 from __future__ import annotations
 
-import time
 from collections.abc import Mapping, Sequence
-from typing import Any
+import time
+from typing import Any, Self
 
 import httpx
 
@@ -69,7 +69,7 @@ class PublicApiClient:
         if self._owns_http:
             self._http.close()
 
-    def __enter__(self) -> PublicApiClient:
+    def __enter__(self) -> Self:
         return self
 
     def __exit__(self, *_: object) -> None:
@@ -112,7 +112,6 @@ class PublicApiClient:
             raise PublicApiError("Public authentication response did not include accessToken.")
 
         self._access_token = token
-        # Refresh slightly before the requested expiry to avoid edge-of-expiry calls.
         self._token_expires_at = (
             time.monotonic() + self._token_validity_minutes * 60 - 30
         )
