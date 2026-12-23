@@ -116,8 +116,20 @@ class PublicOptionsMarketDataProvider:
 
     provider_name = "public"
 
-    def __init__(self, client: PublicApiClient) -> None:
+    def __init__(self, client: PublicApiClient, *, owns_client: bool = False) -> None:
         self._client = client
+        self._owns_client = owns_client
+
+    def close(self) -> None:
+        """Close the Public client only when this provider created it."""
+        if self._owns_client:
+            self._client.close()
+
+    def __enter__(self) -> PublicOptionsMarketDataProvider:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
 
     def get_expirations(
         self,
@@ -182,6 +194,16 @@ def build_public_options_provider(
     """
     if not isinstance(settings, Mapping):
         raise TypeError("settings must be a mapping.")
+    options_settings = settings.get("options", {})
+    if not isinstance(options_settings, Mapping):
+        raise TypeError("options settings must be a mapping.")
+    provider_settings = options_settings.get("provider", {})
+    if not isinstance(provider_settings, Mapping):
+        raise TypeError("options.provider settings must be a mapping.")
+    if not provider_settings.get("enabled", True):
+        raise ValueError("Public options provider is disabled in configuration.")
+
+    owns_client = public_client is None
     if public_client is None:
         credentials = settings.get("credentials", {})
         if not isinstance(credentials, Mapping):
@@ -192,15 +214,10 @@ def build_public_options_provider(
             raise ValueError(
                 "PUBLIC_SECRET_KEY is required to initialize Public options data."
             )
-        options_settings = settings.get("options", {})
-        timeout_seconds = 20.0
-        if isinstance(options_settings, Mapping):
-            provider_settings = options_settings.get("provider", {})
-            if isinstance(provider_settings, Mapping):
-                timeout_seconds = float(provider_settings.get("timeout_seconds", 20))
+        timeout_seconds = float(provider_settings.get("timeout_seconds", 20))
         public_client = PublicApiClient(
             secret_key=secret_key,
             account_number=account_number,
             timeout_seconds=timeout_seconds,
         )
-    return PublicOptionsMarketDataProvider(public_client)
+    return PublicOptionsMarketDataProvider(public_client, owns_client=owns_client)
