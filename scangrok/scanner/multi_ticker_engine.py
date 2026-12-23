@@ -150,7 +150,7 @@ def evaluate_scan_options(
     config: OptionEligibilityConfig | None = None,
     min_reward_risk_ratio: Decimal = Decimal("1.5"),
     as_of_date: date | None = None,
-    instrument_type: str = "EQUITY",
+    instrument_type: str | None = None,
     settings: Mapping[str, object] | None = None,
 ) -> QualifiedOptionsBatch:
     """Evaluate option structures only for technically QUALIFIED scan results.
@@ -167,14 +167,23 @@ def evaluate_scan_options(
         if not isinstance(options_settings, Mapping):
             raise ValueError("settings.options must be a mapping.")
         eligibility_settings = options_settings.get("eligibility", {})
+        provider_settings = options_settings.get("provider", {})
         if not isinstance(eligibility_settings, Mapping):
             raise ValueError("settings.options.eligibility must be a mapping.")
+        if not isinstance(provider_settings, Mapping):
+            raise ValueError("settings.options.provider must be a mapping.")
+        if not provider_settings.get("enabled", True):
+            raise ValueError("Options provider is disabled in settings.")
         if config is None:
             config = OptionEligibilityConfig.from_mapping(eligibility_settings)
         if "min_reward_risk_ratio" in options_settings:
             min_reward_risk_ratio = Decimal(
                 str(options_settings["min_reward_risk_ratio"])
             )
+        if instrument_type is None:
+            instrument_type = str(provider_settings.get("instrument_type", "EQUITY"))
+    if instrument_type is None:
+        instrument_type = "EQUITY"
     return evaluate_qualified_setups(
         batch.qualified,
         provider,
