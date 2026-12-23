@@ -99,6 +99,53 @@ class GeminiLLMClient:
                 ) from exc
             self._client = genai.Client(api_key=selected_key)
 
+    @classmethod
+    def from_settings(
+        cls,
+        settings: Mapping[str, Any],
+        client: Any | None = None,
+    ) -> "GeminiLLMClient":
+        """Build the Gemini adapter from the application's ai settings."""
+
+        ai_settings = settings.get("ai", {})
+        if not isinstance(ai_settings, Mapping):
+            raise ValueError("ai settings must be a mapping.")
+        if ai_settings.get("enabled", True) is not True:
+            raise ValueError("AI analysis is disabled in settings.")
+        if ai_settings.get("provider", "gemini") != "gemini":
+            raise ValueError("Only the Gemini provider is configured in V16.4.")
+
+        models = ai_settings.get("models", {})
+        generation = ai_settings.get("generation", {})
+        if not isinstance(models, Mapping) or not isinstance(generation, Mapping):
+            raise ValueError("AI models and generation settings must be mappings.")
+
+        primary = {
+            tier: models.get(tier, DEFAULT_PRIMARY_MODELS[tier])
+            for tier in ("fast", "deep", "cheap")
+        }
+        fallback = {
+            tier: models.get(
+                f"{tier}_fallback", DEFAULT_FALLBACK_MODELS[tier]
+            )
+            for tier in ("fast", "deep", "cheap")
+        }
+        config = LLMConfig(
+            primary_models=primary,
+            fallback_models=fallback,
+            temperature=generation.get("temperature", 0.2),
+            max_output_tokens=generation.get("max_output_tokens", 1200),
+        )
+
+        api_key_env = ai_settings.get("api_key_env", "GEMINI_API_KEY")
+        if not isinstance(api_key_env, str) or not api_key_env.strip():
+            raise ValueError("ai.api_key_env must be a non-empty string.")
+        return cls(
+            api_key=os.getenv(api_key_env),
+            config=config,
+            client=client,
+        )
+
     def generate(
         self,
         prompt: str,
