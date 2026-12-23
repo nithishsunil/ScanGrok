@@ -173,7 +173,7 @@ class GeminiLLMClient:
 
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("Prompt must be a non-empty string.")
-        if tier not in {"fast", "deep", "cheap"}:
+        if not isinstance(tier, str) or tier not in {"fast", "deep", "cheap"}:
             raise ValueError("tier must be fast, deep or cheap.")
         if json_schema is not None and not isinstance(json_schema, Mapping):
             raise TypeError("json_schema must be a mapping or None.")
