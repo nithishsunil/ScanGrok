@@ -23,9 +23,12 @@ def _decimal(value: Any, field: str) -> Decimal | None:
     if value is None or value == "":
         return None
     try:
-        return Decimal(str(value))
+        parsed = Decimal(str(value))
     except (InvalidOperation, ValueError) as exc:
         raise PublicOptionsDataError(f"Invalid numeric value for option field {field}.") from exc
+    if not parsed.is_finite():
+        raise PublicOptionsDataError(f"Non-finite numeric value for option field {field}.")
+    return parsed
 
 
 def _integer(value: Any, field: str) -> int | None:
