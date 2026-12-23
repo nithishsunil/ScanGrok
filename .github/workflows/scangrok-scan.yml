@@ -62,7 +62,7 @@ jobs:
           PY
 
       - name: Run scheduled scan
-        if: steps.market_hours.outputs.open == 'true'
+        if: github.event_name == 'workflow_dispatch' || steps.market_hours.outputs.open == 'true'
         env:
           MAX_TICKERS: ${{ github.event_name == 'workflow_dispatch' && inputs.max_tickers || '50' }}
         run: |
@@ -73,7 +73,7 @@ jobs:
           fi
 
       - name: Upload scan reports
-        if: always() && steps.market_hours.outputs.open == 'true'
+        if: always() && (github.event_name == 'workflow_dispatch' || steps.market_hours.outputs.open == 'true')
         uses: actions/upload-artifact@v4
         with:
           name: scangrok-reports-${{ github.run_number }}
