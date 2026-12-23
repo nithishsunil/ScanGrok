@@ -61,6 +61,14 @@ market_data:
       role: fallback
       batch_size: 100
 
+options:
+  eligibility:
+    min_open_interest: 100
+    min_volume: 10
+    max_bid_ask_spread_pct: 0.15
+    min_abs_delta: 0.30
+    max_abs_delta: 0.70
+
 tradeability:
   enabled: true
   min_share_price: 10.0
