@@ -1,0 +1,271 @@
+"""Build portable JSON, CSV and HTML reports from ScanGrok scan results."""
+
+from __future__ import annotations
+
+import csv
+import html
+import io
+import json
+from collections.abc import Mapping, Sequence
+from dataclasses import asdict, is_dataclass
+from datetime import date, datetime, timezone
+from decimal import Decimal
+from enum import Enum
+from pathlib import Path
+from typing import Any
+
+from scangrok.intelligence.market_analyst import AIAnalysis
+from scangrok.scanner.multi_ticker_engine import ScanBatch
+from scangrok.scanner.scoring import ScoreResult
+from scangrok.options.strategy_selector import (
+    OptionStrategyResult,
+    QualifiedOptionsBatch,
+)
+
+REPORT_VERSION = "16.8"
+CSV_FIELDS = (
+    "ticker", "style", "timeframe", "direction", "status", "rsi", "k", "d",
+    "j", "crossover_recent", "technical_reason", "quant_score",
+    "quant_classification", "ai_score", "ai_confidence", "ai_veto",
+    "ai_summary", "option_type", "expiration_date", "long_contract",
+    "long_strike", "long_ask", "short_contract", "short_strike", "short_bid",
+    "net_debit", "max_loss", "max_profit", "reward_risk_ratio",
+    "options_reason",
+)
+
+
+def setup_report_key(setup: Any) -> str:
+    """Return the stable identifier used to attach optional enrichments."""
+    return f"{setup.ticker}_{setup.style.value}_{setup.direction.value}"
+
+
+def _json_value(value: Any) -> Any:
+    """Convert supported domain values into strict JSON-safe primitives."""
+    if value is None or isinstance(value, (str, int, bool)):
+        return value
+    if isinstance(value, float):
+        return value if value == value and abs(value) != float("inf") else None
+    if isinstance(value, (datetime, date)):
+        return value.isoformat()
+    if isinstance(value, Decimal):
+        return str(value)
+    if isinstance(value, Enum):
+        return value.value
+    if is_dataclass(value) and not isinstance(value, type):
+        return _json_value(asdict(value))
+    if isinstance(value, Mapping):
+        return {str(key): _json_value(item) for key, item in value.items()}
+    if isinstance(value, (tuple, list, set)):
+        return [_json_value(item) for item in value]
+    raise TypeError(f"Unsupported report value: {type(value).__name__}")
+
+
+def _option_summary(result: OptionStrategyResult | None) -> dict[str, Any] | None:
+    if result is None:
+        return None
+    selected = result.selected_spread
+    return {
+        "expiration_date": result.expiration_date,
+        "selected_spread": _json_value(selected) if selected else None,
+        "best_reward_risk_ratio": _json_value(result.best_reward_risk_ratio),
+        "rejected_contracts": [
+            {"contract": _json_value(item.contract), "reason": item.reason}
+            for item in result.rejected_contracts
+        ],
+        "reason": result.reason,
+    }
+
+
+def build_scan_report(
+    batch: ScanBatch,
+    *,
+    options_batch: QualifiedOptionsBatch | None = None,
+    quant_scores: Mapping[str, ScoreResult] | None = None,
+    ai_analyses: Mapping[str, AIAnalysis] | None = None,
+    provider_provenance: Mapping[str, Any] | None = None,
+    generated_at: datetime | None = None,
+) -> dict[str, Any]:
+    """Create a versioned report without changing scanner decisions.
+
+    Optional enrichment maps are keyed by `setup_report_key(setup)`.
+    Missing enrichment remains null; it is never inferred or fabricated.
+    """
+    if not isinstance(batch, ScanBatch):
+        raise TypeError("batch must be a ScanBatch.")
+    if options_batch is not None and not isinstance(options_batch, QualifiedOptionsBatch):
+        raise TypeError("options_batch must be a QualifiedOptionsBatch or None.")
+
+    option_by_key = {
+        setup_report_key(item.setup): item for item in options_batch.results
+    } if options_batch else {}
+    option_errors = dict(options_batch.errors) if options_batch else {}
+    quant_scores = quant_scores or {}
+    ai_analyses = ai_analyses or {}
+
+    setups = []
+    for setup in batch.results:
+        key = setup_report_key(setup)
+        quant = quant_scores.get(key)
+        ai = ai_analyses.get(key)
+        option = option_by_key.get(key)
+        setups.append({
+            "id": key,
+            "technical": _json_value(setup),
+            "quantitative": _json_value(quant) if quant is not None else None,
+            "ai_assessment": _json_value(ai) if ai is not None else None,
+            "options": _option_summary(option),
+        })
+
+    timestamp = generated_at or datetime.now(timezone.utc)
+    if timestamp.tzinfo is None:
+        raise ValueError("generated_at must be timezone-aware.")
+
+    return {
+        "report_version": REPORT_VERSION,
+        "generated_at": timestamp.astimezone(timezone.utc).isoformat(),
+        "summary": {
+            "tickers_submitted": batch.tickers_submitted,
+            "tickers_scanned": batch.tickers_scanned,
+            "setups_total": len(batch.results),
+            "qualified": len(batch.qualified),
+            "watchlist": len(batch.watchlist),
+            "no_setup": len(batch.no_setup),
+            "insufficient_data": len(batch.insufficient_data),
+            "scan_errors": len(batch.errors),
+            "options_evaluated": len(option_by_key),
+            "options_errors": len(option_errors),
+        },
+        "setups": setups,
+        "errors": {
+            "scan": _json_value(batch.errors),
+            "options": _json_value(option_errors),
+        },
+        "provider_provenance": _json_value(provider_provenance or {}),
+        "score_semantics": {
+            "quantitative": "Deterministic weighted score; incomplete inputs remain unscored.",
+            "ai": "Qualitative advisory score from 0 to 100; not a probability of profit or win rate.",
+            "eligibility": "Deterministic Python eligibility and risk rules remain authoritative.",
+        },
+    }
+
+
+def _csv_rows(report: Mapping[str, Any]) -> list[dict[str, Any]]:
+    rows = []
+    for item in report.get("setups", []):
+        technical = item.get("technical") or {}
+        quant = item.get("quantitative") or {}
+        ai = item.get("ai_assessment") or {}
+        options = item.get("options") or {}
+        spread = options.get("selected_spread") or {}
+        long_leg = spread.get("long_leg") or {}
+        short_leg = spread.get("short_leg") or {}
+        rows.append({
+            "ticker": technical.get("ticker"),
+            "style": technical.get("style"),
+            "timeframe": technical.get("timeframe"),
+            "direction": technical.get("direction"),
+            "status": technical.get("status"),
+            "rsi": technical.get("rsi"),
+            "k": technical.get("k"),
+            "d": technical.get("d"),
+            "j": technical.get("j"),
+            "crossover_recent": technical.get("crossover_recent"),
+            "technical_reason": technical.get("reason"),
+            "quant_score": quant.get("score"),
+            "quant_classification": quant.get("classification"),
+            "ai_score": ai.get("ai_score"),
+            "ai_confidence": ai.get("confidence"),
+            "ai_veto": ai.get("veto"),
+            "ai_summary": ai.get("summary"),
+            "option_type": spread.get("option_type"),
+            "expiration_date": spread.get("expiration_date") or options.get("expiration_date"),
+            "long_contract": long_leg.get("symbol"),
+            "long_strike": long_leg.get("strike"),
+            "long_ask": long_leg.get("ask"),
+            "short_contract": short_leg.get("symbol"),
+            "short_strike": short_leg.get("strike"),
+            "short_bid": short_leg.get("bid"),
+            "net_debit": spread.get("net_debit"),
+            "max_loss": spread.get("max_loss"),
+            "max_profit": spread.get("max_profit"),
+            "reward_risk_ratio": spread.get("reward_risk_ratio") or options.get("best_reward_risk_ratio"),
+            "options_reason": options.get("reason"),
+        })
+    return rows
+
+
+def render_json(report: Mapping[str, Any]) -> str:
+    """Serialize a report as strict, stable, pretty-printed JSON."""
+    return json.dumps(_json_value(report), indent=2, sort_keys=True, allow_nan=False) + "\n"
+
+
+def render_csv(report: Mapping[str, Any]) -> str:
+    """Render one row per technical setup, preserving blanks for absent data."""
+    buffer = io.StringIO(newline="")
+    writer = csv.DictWriter(buffer, fieldnames=CSV_FIELDS, extrasaction="ignore")
+    writer.writeheader()
+    writer.writerows(_csv_rows(report))
+    return buffer.getvalue()
+
+
+def render_html(report: Mapping[str, Any]) -> str:
+    """Render a self-contained, escaped HTML summary and setup table."""
+    summary = report.get("summary", {})
+    rows = _csv_rows(report)
+    headings = ("Ticker", "Style", "Direction", "Status", "Quant", "AI", "Options R/R", "Reason")
+    body = []
+    for row in rows:
+        values = (
+            row["ticker"], row["style"], row["direction"], row["status"],
+            row["quant_score"], row["ai_score"], row["reward_risk_ratio"],
+            row["technical_reason"],
+        )
+        body.append("<tr>" + "".join(
+            f"<td>{html.escape('' if value is None else str(value))}</td>"
+            for value in values
+        ) + "</tr>")
+    heading_html = "".join(f"<th>{html.escape(value)}</th>" for value in headings)
+    return (
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
+        "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+        "<title>ScanGrok scan report</title><style>"
+        "body{font:14px system-ui,sans-serif;margin:2rem;color:#20242a}"
+        "table{border-collapse:collapse;width:100%;margin-top:1rem}"
+        "th,td{border:1px solid #d7dce2;padding:.5rem;text-align:left}"
+        "th{background:#f2f4f7}td:last-child{min-width:18rem}"
+        "</style></head><body><h1>ScanGrok scan report</h1>"
+        f"<p>Generated: {html.escape(str(report.get('generated_at', '')))}</p>"
+        f"<p>Tickers scanned: {html.escape(str(summary.get('tickers_scanned', 0)))}"
+        f" · Qualified: {html.escape(str(summary.get('qualified', 0)))}"
+        f" · Watchlist: {html.escape(str(summary.get('watchlist', 0)))}</p>"
+        "<p>AI score is advisory and is not a probability of profit.</p>"
+        f"<table><thead><tr>{heading_html}</tr></thead><tbody>{''.join(body)}</tbody></table>"
+        "</body></html>\n"
+    )
+
+
+def write_scan_report(
+    report: Mapping[str, Any],
+    output_dir: str | Path,
+    *,
+    formats: Sequence[str] = ("json", "csv", "html"),
+) -> dict[str, Path]:
+    """Write selected report formats and return their exact output paths."""
+    selected = tuple(dict.fromkeys(value.lower() for value in formats))
+    renderers = {"json": render_json, "csv": render_csv, "html": render_html}
+    unsupported = set(selected) - set(renderers)
+    if unsupported:
+        raise ValueError(f"Unsupported report format(s): {', '.join(sorted(unsupported))}.")
+    if not selected:
+        raise ValueError("At least one report format must be selected.")
+
+    timestamp = datetime.fromisoformat(str(report["generated_at"]))
+    stem = timestamp.strftime("scangrok_%Y%m%dT%H%M%SZ")
+    directory = Path(output_dir)
+    directory.mkdir(parents=True, exist_ok=True)
+    paths = {}
+    for file_format in selected:
+        path = directory / f"{stem}.{file_format}"
+        path.write_text(renderers[file_format](report), encoding="utf-8", newline="")
+        paths[file_format] = path
+    return paths
