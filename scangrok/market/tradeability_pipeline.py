@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
-from scangrok.market.yahoo_provider import MarketDataBatch
+from scangrok.market.data_models import MarketDataBatch
 from scangrok.scanner.tradeability_engine import (
     TradeabilityBatch,
     TradeabilityConfig,
