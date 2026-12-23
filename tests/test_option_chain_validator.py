@@ -149,3 +149,11 @@ def test_invalid_configuration_is_rejected(values):
 def test_invalid_option_type_is_rejected():
     with pytest.raises(ValueError, match="CALL or PUT"):
         select_eligible_contracts([make_contract()], option_type="STOCK")
+
+
+def test_non_finite_bid_is_rejected_without_decimal_comparison_error():
+    contract = make_contract()
+    invalid = replace(contract, bid=Decimal("NaN"))
+    result = select_eligible_contracts([invalid], option_type="CALL")
+    assert result.eligible == ()
+    assert result.rejected[0].reason == "Invalid bid/ask market."
