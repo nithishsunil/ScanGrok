@@ -28,16 +28,16 @@ def build_market_data_provider(
 
     market_data = settings.get("market_data", {})
     if not isinstance(market_data, Mapping):
-        raise ValueError("market_data settings must be a mapping.")
+        raise TypeError("market_data settings must be a mapping.")
 
     providers = market_data.get("providers", {})
     if not isinstance(providers, Mapping):
-        raise ValueError("market_data.providers must be a mapping.")
+        raise TypeError("market_data.providers must be a mapping.")
 
     public_config = providers.get("public", {})
     yahoo_config = providers.get("yahoo", {})
     if not isinstance(public_config, Mapping) or not isinstance(yahoo_config, Mapping):
-        raise ValueError("Public and Yahoo provider settings must be mappings.")
+        raise TypeError("Public and Yahoo provider settings must be mappings.")
     if not public_config.get("enabled", True):
         raise ValueError("Public primary provider is disabled in configuration.")
     if not yahoo_config.get("enabled", True):
@@ -46,7 +46,7 @@ def build_market_data_provider(
     if public_client is None:
         credentials = settings.get("credentials", {})
         if not isinstance(credentials, Mapping):
-            raise ValueError("Loaded credentials must be a mapping.")
+            raise TypeError("Loaded credentials must be a mapping.")
         secret_key = credentials.get("public_secret_key", "")
         account_number = credentials.get("public_account_number", "") or None
         if not isinstance(secret_key, str) or not secret_key.strip():
