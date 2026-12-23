@@ -6,8 +6,8 @@ No order-entry, replacement, or cancellation methods are implemented.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
 import time
+from collections.abc import Mapping, Sequence
 from typing import Any, Self
 
 import httpx
