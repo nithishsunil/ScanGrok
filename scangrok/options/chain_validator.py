@@ -33,13 +33,13 @@ class OptionEligibilityConfig:
         ):
             raise ValueError("min_volume must be a non-negative integer.")
         if not self.max_bid_ask_spread_pct.is_finite() or not (
-            Decimal("0") < self.max_bid_ask_spread_pct <= Decimal("1")
+            Decimal(0) < self.max_bid_ask_spread_pct <= Decimal(1)
         ):
             raise ValueError("max_bid_ask_spread_pct must be greater than 0 and at most 1.")
         if not (
             self.min_abs_delta.is_finite()
             and self.max_abs_delta.is_finite()
-            and Decimal("0") < self.min_abs_delta <= self.max_abs_delta <= Decimal("1")
+            and Decimal(0) < self.min_abs_delta <= self.max_abs_delta <= Decimal(1)
         ):
             raise ValueError("Absolute delta bounds must satisfy 0 < min <= max <= 1.")
 
@@ -110,7 +110,7 @@ def _rejection_reason(
             f"Absolute delta {abs_delta} is outside configured range "
             f"{config.min_abs_delta}-{config.max_abs_delta}."
         )
-    midpoint = (contract.bid + contract.ask) / Decimal("2")
+    midpoint = (contract.bid + contract.ask) / Decimal(2)
     spread_pct = (contract.ask - contract.bid) / midpoint
     if spread_pct > config.max_bid_ask_spread_pct:
         return (
@@ -122,12 +122,12 @@ def _rejection_reason(
 
 def _rank_key(contract: OptionContractQuote) -> tuple[Decimal, Decimal, int, int, str]:
     """Prefer delta near 0.50, then tighter spreads and deeper liquidity."""
-    delta = abs(contract.greeks.delta or Decimal("0"))
-    midpoint = ((contract.bid or Decimal("0")) + (contract.ask or Decimal("0"))) / Decimal("2")
+    delta = abs(contract.greeks.delta or Decimal(0))
+    midpoint = ((contract.bid or Decimal(0)) + (contract.ask or Decimal(0))) / Decimal(2)
     spread_pct = (
         (contract.ask - contract.bid) / midpoint
         if contract.bid is not None and contract.ask is not None and midpoint > 0
-        else Decimal("1")
+        else Decimal(1)
     )
     return (
         abs(delta - Decimal("0.50")),
