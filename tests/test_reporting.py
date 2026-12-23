@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -50,7 +50,7 @@ def test_build_report_includes_summary_and_technical_details():
     setup = _setup()
     report = build_scan_report(
         _batch(setup),
-        generated_at=datetime(2026, 12, 22, 17, tzinfo=timezone.utc),
+        generated_at=datetime(2026, 12, 22, 17, tzinfo=UTC),
         provider_provenance={"price": "public", "liquidity": "yahoo"},
     )
 
