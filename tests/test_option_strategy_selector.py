@@ -146,3 +146,31 @@ def test_scanner_integration_passes_only_qualified_setups_to_options_provider():
     assert result.results[0].setup == qualified
     assert provider.expiration_calls == [("AAPL", "EQUITY")]
     assert provider.chain_calls == [("AAPL", "2026-12-25", "EQUITY")]
+
+
+def test_scanner_integration_loads_options_thresholds_from_settings():
+    provider = FakeProvider(make_chain())
+    batch = ScanBatch(
+        results=(make_setup(),), errors={},
+        tickers_submitted=1, tickers_scanned=1,
+    )
+    result = evaluate_scan_options(
+        batch,
+        provider,
+        as_of_date=date(2026, 12, 22),
+        settings={
+            "options": {
+                "min_reward_risk_ratio": 2.0,
+                "eligibility": {
+                    "min_open_interest": 100,
+                    "min_volume": 10,
+                    "max_bid_ask_spread_pct": 0.15,
+                    "min_abs_delta": 0.30,
+                    "max_abs_delta": 0.70,
+                },
+            }
+        },
+    )
+    assert len(result.results) == 1
+    assert result.results[0].selected_spread is None
+    assert "2.0:1" in result.results[0].reason
