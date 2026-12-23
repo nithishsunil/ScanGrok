@@ -5,7 +5,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from math import isfinite
-from typing import Callable, Protocol
+from collections.abc import Callable
+from typing import Protocol
 
 from scangrok.market.yahoo_provider import MarketDataBatch
 from scangrok.scanner.tradeability_engine import QuoteSnapshot
@@ -48,6 +49,13 @@ class FallbackMarketDataProvider:
         self._fallback = fallback
         self._max_quote_age_seconds = float(max_quote_age_seconds)
         self._clock = clock or (lambda: datetime.now(UTC))
+
+    def close(self) -> None:
+        """Close providers that own external resources."""
+        for provider in (self._primary, self._fallback):
+            close = getattr(provider, "close", None)
+            if callable(close):
+                close()
 
     def _now(self) -> datetime:
         now = self._clock()
