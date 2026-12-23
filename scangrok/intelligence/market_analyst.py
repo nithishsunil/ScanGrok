@@ -19,7 +19,7 @@ AI_ANALYSIS_SCHEMA = {
         "positive_factors": {"type": "array", "items": {"type": "string"}},
         "risk_factors": {"type": "array", "items": {"type": "string"}},
         "veto": {"type": "boolean"},
-        "veto_reason": {"type": ["string", "null"]},
+        "veto_reason": {"type": "string"},
     },
     "required": [
         "ai_score",
@@ -92,10 +92,10 @@ def validate_analysis(payload: Any, response: LLMResponse) -> AIAnalysis:
         if not isinstance(veto_reason, str) or not veto_reason.strip():
             raise MarketAnalysisError("veto_reason is required when veto is true.")
         veto_reason = veto_reason.strip()
-    elif veto_reason is not None and not isinstance(veto_reason, str):
-        raise MarketAnalysisError("veto_reason must be a string or null.")
+    elif not isinstance(veto_reason, str):
+        raise MarketAnalysisError("veto_reason must be a string.")
     else:
-        veto_reason = veto_reason.strip() or None if veto_reason else None
+        veto_reason = veto_reason.strip() or None
 
     return AIAnalysis(
         ai_score=float(score),
