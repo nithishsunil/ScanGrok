@@ -174,3 +174,17 @@ def test_scanner_integration_loads_options_thresholds_from_settings():
     assert len(result.results) == 1
     assert result.results[0].selected_spread is None
     assert "2.0:1" in result.results[0].reason
+
+
+def test_debit_spread_can_use_lower_delta_short_leg():
+    calls = (
+        make_contract("AAPL261225C00200000", "CALL", "200", "4.00", "4.10", "0.60"),
+        make_contract("AAPL261225C00210000", "CALL", "210", "0.25", "0.35", "0.20"),
+    )
+    chain = OptionChain("AAPL", "2026-12-25", calls, ())
+    result = evaluate_setup_chain(make_setup(), chain)
+
+    assert result.selected_spread is not None
+    assert result.selected_spread.short_leg.strike == Decimal("210")
+    assert result.selected_spread.short_leg.greeks.delta == Decimal("0.20")
+    assert result.selected_spread.reward_risk_ratio >= Decimal("1.5")
