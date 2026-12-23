@@ -4,10 +4,22 @@ from decimal import Decimal
 
 import pytest
 
-from scangrok.brokerage.options_models import OptionChain, OptionContractQuote, OptionGreeks
-from scangrok.options.strategy_selector import evaluate_qualified_setups, evaluate_setup_chain
+from scangrok.brokerage.options_models import (
+    OptionChain,
+    OptionContractQuote,
+    OptionGreeks,
+)
+from scangrok.options.strategy_selector import (
+    evaluate_qualified_setups,
+    evaluate_setup_chain,
+)
+from scangrok.scanner.dual_style_engine import (
+    Direction,
+    SetupResult,
+    SetupStatus,
+    TradeStyle,
+)
 from scangrok.scanner.multi_ticker_engine import ScanBatch, evaluate_scan_options
-from scangrok.scanner.dual_style_engine import Direction, SetupResult, SetupStatus, TradeStyle
 
 
 def make_setup(*, status=SetupStatus.QUALIFIED, direction=Direction.BULLISH):
@@ -37,7 +49,7 @@ def make_chain(option_type="CALL"):
         return OptionChain("AAPL", "2026-12-25", calls, ())
     puts = (
         make_contract("AAPL261225P00200000", "PUT", "200", "4.00", "4.10", "-0.60"),
-        make_contract("AAPL261225P00190000", "PUT", "190", "0.50", "0.60", "-0.40"),
+        make_contract("AAPL261225P00190000", "PUT", "190", "0.52", "0.58", "-0.40"),
     )
     return OptionChain("AAPL", "2026-12-25", (), puts)
 
@@ -53,9 +65,9 @@ def test_bearish_put_spread_meets_minimum_rr():
     assert result.selected_spread is not None
     spread = result.selected_spread
     assert spread.option_type == "PUT"
-    assert spread.long_leg.strike == Decimal("200")
-    assert spread.short_leg.strike == Decimal("190")
-    assert spread.net_debit == Decimal("3.60")
+    assert spread.long_leg.strike == Decimal(200)
+    assert spread.short_leg.strike == Decimal(190)
+    assert spread.net_debit == Decimal("3.58")
     assert spread.reward_risk_ratio > Decimal("1.5")
 
 
@@ -179,12 +191,12 @@ def test_scanner_integration_loads_options_thresholds_from_settings():
 def test_debit_spread_can_use_lower_delta_short_leg():
     calls = (
         make_contract("AAPL261225C00200000", "CALL", "200", "4.00", "4.10", "0.60"),
-        make_contract("AAPL261225C00210000", "CALL", "210", "0.25", "0.35", "0.20"),
+        make_contract("AAPL261225C00210000", "CALL", "210", "0.30", "0.32", "0.20"),
     )
     chain = OptionChain("AAPL", "2026-12-25", calls, ())
     result = evaluate_setup_chain(make_setup(), chain)
 
     assert result.selected_spread is not None
-    assert result.selected_spread.short_leg.strike == Decimal("210")
+    assert result.selected_spread.short_leg.strike == Decimal(210)
     assert result.selected_spread.short_leg.greeks.delta == Decimal("0.20")
     assert result.selected_spread.reward_risk_ratio >= Decimal("1.5")
