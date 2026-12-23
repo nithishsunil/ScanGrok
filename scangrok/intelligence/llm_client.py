@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import json
 import os
-from math import isfinite
 from collections.abc import Mapping
+from math import isfinite
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Any, Literal, Protocol
 
 ModelTier = Literal["fast", "deep", "cheap"]
 
@@ -24,6 +25,18 @@ DEFAULT_FALLBACK_MODELS = {
 
 class LLMGenerationError(RuntimeError):
     """Raised when all configured model attempts fail."""
+
+
+class TextGenerationClient(Protocol):
+    """Provider-neutral contract consumed by the market analyst."""
+
+    def generate(
+        self,
+        prompt: str,
+        tier: ModelTier = "fast",
+        json_schema: Mapping[str, Any] | None = None,
+    ) -> "LLMResponse":
+        """Generate text and optionally request schema-constrained JSON."""
 
 
 @dataclass(frozen=True)
@@ -190,6 +203,8 @@ class GeminiLLMClient:
                 text = getattr(response, "text", None)
                 if not isinstance(text, str) or not text.strip():
                     raise ValueError("Model returned an empty text response.")
+                if json_schema is not None:
+                    json.loads(text)
                 return LLMResponse(
                     text=text.strip(),
                     model=model,
