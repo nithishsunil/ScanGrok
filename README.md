@@ -47,3 +47,29 @@ The provider factory is available as
 Pass the mapping returned by `load_settings()`; credentials are read from
 `PUBLIC_SECRET_KEY` and the optional `PUBLIC_ACCOUNT_NUMBER` environment
 variables. This integration remains read-only and never submits orders.
+
+
+## Reporting engine (V16.8)
+
+The reporting layer converts existing scan results and optional enrichments into
+versioned JSON, CSV, and self-contained HTML reports. It does not change scanner
+eligibility or scoring decisions.
+
+Use `build_scan_report()` with a `ScanBatch`; optionally provide the
+`QualifiedOptionsBatch`, quantitative scores, AI assessments, and provider
+provenance. Enrichment mappings are keyed by
+`setup_report_key(setup)`. Missing enrichments remain blank/null rather than
+being inferred.
+
+```python
+from scangrok.reporting.report_builder import build_scan_report, write_scan_report
+
+report = build_scan_report(scan_batch)
+files = write_scan_report(report, "output/reports")
+```
+
+The default output includes JSON for complete structured data, CSV for
+spreadsheet analysis, and HTML for a readable summary. AI scores are explicitly
+advisory quality assessments, not probabilities of profit; deterministic
+Python eligibility and risk rules remain authoritative. Reports contain no
+brokerage credentials and do not place or manage orders.
