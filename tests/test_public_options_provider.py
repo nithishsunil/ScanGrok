@@ -8,6 +8,7 @@ import pytest
 from scangrok.brokerage.options_provider import (
     PublicOptionsDataError,
     PublicOptionsMarketDataProvider,
+    build_public_options_provider,
 )
 from scangrok.brokerage.public_provider import PublicApiClient, PublicApiError
 
@@ -202,3 +203,20 @@ def test_invalid_expirations_response_is_reported():
             client.get_option_expirations("AAPL")
     finally:
         client.close()
+
+
+def test_options_provider_factory_accepts_shared_public_client():
+    client = make_client(lambda request: httpx.Response(500))
+    try:
+        provider = build_public_options_provider(
+            {"credentials": {}}, public_client=client
+        )
+        assert isinstance(provider, PublicOptionsMarketDataProvider)
+        assert provider._client is client
+    finally:
+        client.close()
+
+
+def test_options_provider_factory_requires_public_secret():
+    with pytest.raises(ValueError, match="PUBLIC_SECRET_KEY"):
+        build_public_options_provider({"credentials": {}})
