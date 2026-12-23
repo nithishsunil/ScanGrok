@@ -19,7 +19,7 @@ def load_settings(
     settings_path: str | Path = "config/settings.yaml",
     env_path: str | Path = ".env",
 ) -> dict[str, Any]:
-    """Load YAML settings and Public.com environment credentials."""
+    """Load YAML settings and supported provider environment credentials."""
 
     settings_file = Path(settings_path)
     environment_file = Path(env_path)
