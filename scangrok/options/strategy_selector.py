@@ -124,7 +124,7 @@ def _spread_candidates(
     candidates.sort(key=lambda item: (
         -item.reward_risk_ratio,
         item.net_debit,
-        abs(item.long_leg.greeks.delta or Decimal(0) - Decimal("0.50")),
+        abs(abs(item.long_leg.greeks.delta or Decimal(0)) - Decimal("0.50")),
         item.long_leg.symbol,
         item.short_leg.symbol,
     ))
