@@ -6,8 +6,8 @@ import csv
 import html
 import io
 import json
-from math import isfinite
 from collections.abc import Mapping, Sequence
+from math import isfinite
 from dataclasses import asdict, is_dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal
