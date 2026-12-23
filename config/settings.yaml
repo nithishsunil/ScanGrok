@@ -1,6 +1,6 @@
 app:
   name: ScanGrok
-  version: "16.0"
+  version: "16.6"
   timezone: America/Los_Angeles
 
 universe:
@@ -48,6 +48,18 @@ universe:
 
   # Add "midcap" to active_lists to enable the separate IWR bucket.
   # When enabled, IWR symbols are removed from Russell 1000 ex-S&P 500.
+
+market_data:
+  max_quote_age_seconds: 300
+  providers:
+    public:
+      enabled: true
+      role: primary
+      timeout_seconds: 20
+    yahoo:
+      enabled: true
+      role: fallback
+      batch_size: 100
 
 tradeability:
   enabled: true
