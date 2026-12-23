@@ -110,7 +110,7 @@ def test_get_option_chain_normalizes_calls_puts_quotes_and_greeks():
         assert call.option_type == "CALL"
         assert put.option_type == "PUT"
         assert call.symbol == "AAPL261225C00200000"
-        assert call.strike == Decimal("200")
+        assert call.strike == Decimal(200)
         assert call.bid == Decimal("3.20")
         assert call.ask == Decimal("3.30")
         assert call.volume == 1234
