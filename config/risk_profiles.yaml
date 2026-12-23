@@ -1,0 +1,7 @@
+# V16.10 initial SIM risk controls.
+# Values are hard ceilings; profits do not replenish the daily loss budget.
+risk:
+  max_loss_per_trade: 500
+  max_daily_loss: 1250
+  include_open_position_max_loss: true
+  automation_enabled: false
