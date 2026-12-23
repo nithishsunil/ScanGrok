@@ -38,7 +38,7 @@ jobs:
 
       - name: Validate code and tests
         run: |
-          python -m ruff check scangrok tests
+          python -m ruff check scangrok tests scripts
           python -m pytest -q
 
       - name: Verify TradeStation SIM account

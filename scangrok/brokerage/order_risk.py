@@ -21,6 +21,10 @@ def _decimal(value: Any, name: str) -> Decimal:
 
 def validate_and_calculate_vertical_risk(raw_order: Mapping[str, Any]) -> tuple[dict[str, Any], Decimal]:
     """Validate a two-leg opening vertical and calculate max loss in dollars."""
+    allowed_order_fields = {"risk_type", "OrderType", "LimitPrice", "TimeInForce", "Legs", "Route", "Quantity"}
+    unknown_fields = set(raw_order) - allowed_order_fields
+    if unknown_fields:
+        raise OrderValidationError("Unsupported order fields: " + ", ".join(sorted(unknown_fields)))
     order = dict(raw_order)
     risk_type = str(order.pop("risk_type", "")).strip().upper()
     if risk_type not in {"DEBIT", "CREDIT"}:
@@ -28,8 +32,10 @@ def validate_and_calculate_vertical_risk(raw_order: Mapping[str, Any]) -> tuple[
     if str(order.get("OrderType", "")).strip().lower() != "limit":
         raise OrderValidationError("Only limit orders are permitted.")
     tif = order.get("TimeInForce")
-    if not isinstance(tif, Mapping) or str(tif.get("Duration", "")).upper() != "DAY":
+    if not isinstance(tif, Mapping) or set(tif) != {"Duration"} or str(tif.get("Duration", "")).upper() != "DAY":
         raise OrderValidationError("Only DAY time-in-force is permitted.")
+    if str(order.get("Route", "Intelligent")) != "Intelligent":
+        raise OrderValidationError("Only the Intelligent route is permitted.")
     legs = order.get("Legs")
     if not isinstance(legs, list) or len(legs) != 2:
         raise OrderValidationError("Only two-leg defined-risk vertical spreads are supported.")
@@ -37,6 +43,8 @@ def validate_and_calculate_vertical_risk(raw_order: Mapping[str, Any]) -> tuple[
     for leg in legs:
         if not isinstance(leg, Mapping):
             raise OrderValidationError("Each option leg must be an object.")
+        if set(leg) != {"Symbol", "Quantity", "TradeAction"}:
+            raise OrderValidationError("Option legs may contain only Symbol, Quantity, and TradeAction.")
         match = OPTION_SYMBOL.fullmatch(str(leg.get("Symbol", "")).strip().upper())
         if not match:
             raise OrderValidationError("Option symbol must use ROOT YYMMDDCSTRIKE or ROOT YYMMDDPSTRIKE format.")
