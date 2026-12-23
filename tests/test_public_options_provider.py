@@ -249,3 +249,32 @@ def test_non_finite_option_quote_value_is_rejected():
             )
     finally:
         client.close()
+
+
+def test_fractional_option_volume_is_rejected():
+    def handler(request):
+        response = auth_or_account(request)
+        if response:
+            return response
+        return httpx.Response(
+            200,
+            json={
+                "baseSymbol": "AAPL",
+                "calls": [
+                    {
+                        "instrument": {"symbol": "AAPL261225C00200000"},
+                        "volume": 1.5,
+                    }
+                ],
+                "puts": [],
+            },
+        )
+
+    client = make_client(handler)
+    try:
+        with pytest.raises(PublicOptionsDataError, match="integer"):
+            PublicOptionsMarketDataProvider(client).get_chain(
+                "AAPL", "2026-12-25"
+            )
+    finally:
+        client.close()
