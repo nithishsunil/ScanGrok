@@ -76,7 +76,7 @@ def validate_analysis(payload: Any, response: LLMResponse) -> AIAnalysis:
         raise MarketAnalysisError("ai_score must be a finite number from 0 to 100.")
 
     confidence = payload.get("confidence")
-    if confidence not in {"LOW", "MEDIUM", "HIGH"}:
+    if not isinstance(confidence, str) or confidence not in {"LOW", "MEDIUM", "HIGH"}:
         raise MarketAnalysisError("confidence must be LOW, MEDIUM or HIGH.")
 
     summary = payload.get("summary")
