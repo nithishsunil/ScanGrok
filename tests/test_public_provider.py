@@ -54,7 +54,9 @@ def test_authenticates_and_reads_accounts_portfolio_and_quotes():
         assert accounts[0]["accountId"] == "acct-1"
         assert portfolio["positions"][0]["symbol"] == "AAPL"
         assert quotes[0]["last"] == "200.00"
-        assert len(calls) == 4
+        # Authentication + explicit account list + account resolution +
+        # portfolio + quotes.
+        assert len(calls) == 5
         assert all("test-secret" not in str(call.headers) for call in calls)
     finally:
         client.close()
