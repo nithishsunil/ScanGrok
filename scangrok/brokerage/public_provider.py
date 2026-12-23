@@ -205,6 +205,73 @@ class PublicApiClient:
             f"/userapigateway/trading/{account_id}/portfolio/v2",
         )
 
+    @staticmethod
+    def _validate_option_instrument(symbol: str, instrument_type: str) -> tuple[str, str]:
+        if not isinstance(symbol, str) or not symbol.strip():
+            raise ValueError("Option underlying symbol must be a non-empty string.")
+        normalized_symbol = symbol.strip().upper()
+        normalized_type = instrument_type.strip().upper() if isinstance(instrument_type, str) else ""
+        if normalized_type not in {"EQUITY", "INDEX"}:
+            raise ValueError("instrument_type must be EQUITY or INDEX.")
+        return normalized_symbol, normalized_type
+
+    def get_option_expirations(
+        self,
+        symbol: str,
+        *,
+        instrument_type: str = "EQUITY",
+    ) -> list[str]:
+        """Return Public's available option expiration dates for an underlying."""
+        normalized_symbol, normalized_type = self._validate_option_instrument(
+            symbol, instrument_type
+        )
+        account_id = self._account_id()
+        payload = self._request(
+            "POST",
+            f"/userapigateway/marketdata/{account_id}/option-expirations",
+            json_body={
+                "instrument": {"symbol": normalized_symbol, "type": normalized_type}
+            },
+        )
+        expirations = payload.get("expirations")
+        if not isinstance(expirations, list) or not all(
+            isinstance(value, str) and value for value in expirations
+        ):
+            raise PublicApiError(
+                "Public option expirations response did not include valid expiration dates."
+            )
+        return expirations
+
+    def get_option_chain(
+        self,
+        symbol: str,
+        expiration_date: str,
+        *,
+        instrument_type: str = "EQUITY",
+    ) -> dict[str, Any]:
+        """Return the raw Public option chain for one underlying and expiration."""
+        normalized_symbol, normalized_type = self._validate_option_instrument(
+            symbol, instrument_type
+        )
+        if not isinstance(expiration_date, str) or not expiration_date.strip():
+            raise ValueError("expiration_date must be a non-empty YYYY-MM-DD string.")
+        account_id = self._account_id()
+        payload = self._request(
+            "POST",
+            f"/userapigateway/marketdata/{account_id}/option-chain",
+            json_body={
+                "instrument": {"symbol": normalized_symbol, "type": normalized_type},
+                "expirationDate": expiration_date.strip(),
+            },
+        )
+        if not isinstance(payload.get("calls"), list) or not isinstance(
+            payload.get("puts"), list
+        ):
+            raise PublicApiError(
+                "Public option chain response must include calls and puts lists."
+            )
+        return payload
+
     def get_quotes(self, symbols: Sequence[str]) -> list[dict[str, Any]]:
         """Return real-time equity quotes for the supplied ticker symbols."""
         if isinstance(symbols, (str, bytes)) or not isinstance(symbols, Sequence):
