@@ -95,6 +95,10 @@ def _spread_candidates(
         for short_leg in directional:
             if short_leg.symbol == long_leg.symbol or short_leg.bid is None or short_leg.strike is None:
                 continue
+            long_delta = abs(long_leg.greeks.delta or Decimal(0))
+            short_delta = abs(short_leg.greeks.delta or Decimal(0))
+            if short_delta >= long_delta:
+                continue
             width = (
                 short_leg.strike - long_leg.strike
                 if option_type == "CALL"
