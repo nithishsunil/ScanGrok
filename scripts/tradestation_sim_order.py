@@ -6,6 +6,7 @@ import os
 import sys
 from decimal import Decimal
 from pathlib import Path
+from uuid import uuid4
 import yaml
 from scangrok.brokerage.order_risk import validate_and_calculate_vertical_risk
 from scangrok.brokerage.tradestation_sim import TradeStationSimClient
