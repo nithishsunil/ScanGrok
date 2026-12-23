@@ -173,7 +173,6 @@ def test_non_json_candidate_rejected_before_api_call():
     assert fake.models.calls == []
 
 
-
 def test_client_loads_models_from_application_settings(monkeypatch):
     monkeypatch.setenv("SCAN_GEMINI_KEY", "test-key")
     fake = FakeClient(["ok"])
