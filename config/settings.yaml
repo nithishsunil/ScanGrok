@@ -1,6 +1,6 @@
 app:
   name: ScanGrok
-  version: "16.6"
+  version: "16.7"
   timezone: America/Los_Angeles
 
 universe:
@@ -60,6 +60,19 @@ market_data:
       enabled: true
       role: fallback
       batch_size: 100
+
+options:
+  provider:
+    enabled: true
+    timeout_seconds: 20
+    instrument_type: EQUITY
+  min_reward_risk_ratio: 1.5
+  eligibility:
+    min_open_interest: 100
+    min_volume: 10
+    max_bid_ask_spread_pct: 0.15
+    min_abs_delta: 0.30
+    max_abs_delta: 0.70
 
 tradeability:
   enabled: true

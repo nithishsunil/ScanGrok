@@ -3,9 +3,17 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
 
 import pandas as pd
 
+from scangrok.options.chain_validator import OptionEligibilityConfig
+from scangrok.options.strategy_selector import (
+    OptionsChainProvider,
+    QualifiedOptionsBatch,
+    evaluate_qualified_setups,
+)
 from scangrok.scanner.dual_style_engine import (
     Direction,
     SetupResult,
@@ -133,3 +141,54 @@ def scan_watchlist(
         tickers_scanned=len(normalized_watchlist) - len(errors),
     )
 
+
+
+def evaluate_scan_options(
+    batch: ScanBatch,
+    provider: OptionsChainProvider,
+    *,
+    config: OptionEligibilityConfig | None = None,
+    min_reward_risk_ratio: Decimal = Decimal("1.5"),
+    as_of_date: date | None = None,
+    instrument_type: str | None = None,
+    settings: Mapping[str, object] | None = None,
+) -> QualifiedOptionsBatch:
+    """Evaluate option structures only for technically QUALIFIED scan results.
+
+    The technical scan remains independent of brokerage availability. Call this
+    enrichment step when read-only options data is configured and available.
+    """
+    if not isinstance(batch, ScanBatch):
+        raise TypeError("batch must be a ScanBatch.")
+    if settings is not None:
+        if not isinstance(settings, Mapping):
+            raise TypeError("settings must be a mapping.")
+        options_settings = settings.get("options", {})
+        if not isinstance(options_settings, Mapping):
+            raise ValueError("settings.options must be a mapping.")
+        eligibility_settings = options_settings.get("eligibility", {})
+        provider_settings = options_settings.get("provider", {})
+        if not isinstance(eligibility_settings, Mapping):
+            raise ValueError("settings.options.eligibility must be a mapping.")
+        if not isinstance(provider_settings, Mapping):
+            raise ValueError("settings.options.provider must be a mapping.")
+        if not provider_settings.get("enabled", True):
+            raise ValueError("Options provider is disabled in settings.")
+        if config is None:
+            config = OptionEligibilityConfig.from_mapping(eligibility_settings)
+        if "min_reward_risk_ratio" in options_settings:
+            min_reward_risk_ratio = Decimal(
+                str(options_settings["min_reward_risk_ratio"])
+            )
+        if instrument_type is None:
+            instrument_type = str(provider_settings.get("instrument_type", "EQUITY"))
+    if instrument_type is None:
+        instrument_type = "EQUITY"
+    return evaluate_qualified_setups(
+        batch.qualified,
+        provider,
+        config=config,
+        min_reward_risk_ratio=min_reward_risk_ratio,
+        as_of_date=as_of_date,
+        instrument_type=instrument_type,
+    )
