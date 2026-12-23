@@ -5,8 +5,8 @@ from __future__ import annotations
 import json
 import os
 from collections.abc import Mapping
-from math import isfinite
 from dataclasses import dataclass, field
+from math import isfinite
 from typing import Any, Literal, Protocol
 
 ModelTier = Literal["fast", "deep", "cheap"]
@@ -35,7 +35,7 @@ class TextGenerationClient(Protocol):
         prompt: str,
         tier: ModelTier = "fast",
         json_schema: Mapping[str, Any] | None = None,
-    ) -> "LLMResponse":
+    ) -> LLMResponse:
         """Generate text and optionally request schema-constrained JSON."""
 
 
@@ -119,14 +119,14 @@ class GeminiLLMClient:
         cls,
         settings: Mapping[str, Any],
         client: Any | None = None,
-    ) -> "GeminiLLMClient":
+    ) -> GeminiLLMClient:
         """Build the Gemini adapter from the application's ai settings."""
 
         if not isinstance(settings, Mapping):
             raise TypeError("settings must be a mapping.")
         ai_settings = settings.get("ai", {})
         if not isinstance(ai_settings, Mapping):
-            raise ValueError("ai settings must be a mapping.")
+            raise TypeError("ai settings must be a mapping.")
         if ai_settings.get("enabled", True) is not True:
             raise ValueError("AI analysis is disabled in settings.")
         if ai_settings.get("provider", "gemini") != "gemini":
@@ -135,7 +135,7 @@ class GeminiLLMClient:
         models = ai_settings.get("models", {})
         generation = ai_settings.get("generation", {})
         if not isinstance(models, Mapping) or not isinstance(generation, Mapping):
-            raise ValueError("AI models and generation settings must be mappings.")
+            raise TypeError("AI models and generation settings must be mappings.")
 
         primary = {
             tier: models.get(tier, DEFAULT_PRIMARY_MODELS[tier])
@@ -211,7 +211,10 @@ class GeminiLLMClient:
                     tier=tier,
                     fallback_used=index > 0,
                 )
-            except Exception as exc:
+            # Provider SDKs expose different exception classes across API,
+            # transport, quota, and response errors. Fallback is intentional
+            # for any failed provider attempt; preserve the exception details.
+            except Exception as exc:  # noqa: BLE001
                 failures.append(f"{model}: {type(exc).__name__}: {exc}")
 
         details = "; ".join(failures)
