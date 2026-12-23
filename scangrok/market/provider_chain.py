@@ -114,7 +114,7 @@ class FallbackMarketDataProvider:
         now = self._now()
         try:
             primary_batch = self._primary.fetch_quotes(normalized)
-        except Exception as exc:  # isolate a provider-wide outage and try fallback
+        except Exception as exc:  # noqa: BLE001 - isolate arbitrary provider outages
             primary_batch = MarketDataBatch(
                 provider="primary",
                 quotes={},
@@ -123,7 +123,7 @@ class FallbackMarketDataProvider:
 
         try:
             fallback_batch = self._fallback.fetch_quotes(normalized)
-        except Exception as exc:  # fallback outage is reported per unresolved ticker
+        except Exception as exc:  # noqa: BLE001 - report fallback outages per symbol
             fallback_batch = MarketDataBatch(
                 provider="fallback",
                 quotes={},
