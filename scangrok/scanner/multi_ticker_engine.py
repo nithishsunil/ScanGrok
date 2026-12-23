@@ -3,9 +3,17 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
 
 import pandas as pd
 
+from scangrok.options.chain_validator import OptionEligibilityConfig
+from scangrok.options.strategy_selector import (
+    OptionsChainProvider,
+    QualifiedOptionsBatch,
+    evaluate_qualified_setups,
+)
 from scangrok.scanner.dual_style_engine import (
     Direction,
     SetupResult,
@@ -133,3 +141,29 @@ def scan_watchlist(
         tickers_scanned=len(normalized_watchlist) - len(errors),
     )
 
+
+
+def evaluate_scan_options(
+    batch: ScanBatch,
+    provider: OptionsChainProvider,
+    *,
+    config: OptionEligibilityConfig | None = None,
+    min_reward_risk_ratio: Decimal = Decimal("1.5"),
+    as_of_date: date | None = None,
+    instrument_type: str = "EQUITY",
+) -> QualifiedOptionsBatch:
+    """Evaluate option structures only for technically QUALIFIED scan results.
+
+    The technical scan remains independent of brokerage availability. Call this
+    enrichment step when read-only options data is configured and available.
+    """
+    if not isinstance(batch, ScanBatch):
+        raise TypeError("batch must be a ScanBatch.")
+    return evaluate_qualified_setups(
+        batch.qualified,
+        provider,
+        config=config,
+        min_reward_risk_ratio=min_reward_risk_ratio,
+        as_of_date=as_of_date,
+        instrument_type=instrument_type,
+    )
