@@ -8,7 +8,11 @@ from dataclasses import dataclass
 from math import isfinite
 from typing import Any, Literal
 
-from scangrok.intelligence.llm_client import LLMResponse, ModelTier, TextGenerationClient
+from scangrok.intelligence.llm_client import (
+    LLMResponse,
+    ModelTier,
+    TextGenerationClient,
+)
 
 AI_ANALYSIS_SCHEMA = {
     "type": "object",
