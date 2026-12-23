@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from math import isfinite
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, Literal
@@ -50,6 +51,7 @@ class LLMConfig:
         if (
             isinstance(self.temperature, bool)
             or not isinstance(self.temperature, (int, float))
+            or not isfinite(self.temperature)
             or not 0 <= self.temperature <= 2
         ):
             raise ValueError("temperature must be between 0 and 2.")
@@ -107,6 +109,8 @@ class GeminiLLMClient:
     ) -> "GeminiLLMClient":
         """Build the Gemini adapter from the application's ai settings."""
 
+        if not isinstance(settings, Mapping):
+            raise TypeError("settings must be a mapping.")
         ai_settings = settings.get("ai", {})
         if not isinstance(ai_settings, Mapping):
             raise ValueError("ai settings must be a mapping.")
