@@ -37,7 +37,7 @@ class MarketDataBatch:
 
     @property
     def tickers_requested(self) -> int:
-        return len(self.quotes) + len(self.errors)
+        return len(set(self.quotes) | set(self.errors))
 
 
 def _default_ticker_factory(ticker: str) -> Any:
@@ -260,13 +260,13 @@ class YahooFinanceMarketDataProvider:
                         _ticker_history(daily, symbol, len(chunk)),
                         now,
                     )
-            except (OSError, ValueError, TypeError, KeyError, IndexError, RuntimeError):
+            except Exception:
                 # Retry independently so a single bad symbol does not discard
                 # all otherwise usable data from the failed batch.
                 for symbol in chunk:
                     try:
                         quotes[symbol] = self.fetch_quote(symbol)
-                    except (OSError, ValueError, TypeError, KeyError, IndexError, RuntimeError) as ticker_exc:
+                    except Exception as ticker_exc:
                         errors[symbol] = f"{type(ticker_exc).__name__}: {ticker_exc}"
 
         return MarketDataBatch(
