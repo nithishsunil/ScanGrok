@@ -7,6 +7,8 @@ from typing import Any
 
 import pandas as pd
 
+from scangrok.scanner.dual_style_engine import TradeStyle
+
 
 class YahooOHLCError(RuntimeError):
     """Raised when Yahoo Finance cannot return usable historical candles."""
@@ -104,9 +106,8 @@ class YahooOHLCProvider:
     def fetch_watchlist(
         self,
         tickers: Sequence[str],
-    ) -> tuple[dict[str, dict[Any, pd.DataFrame]], dict[str, str]]:
+    ) -> tuple[dict[str, dict[TradeStyle, pd.DataFrame]], dict[str, str]]:
         """Fetch both scan timeframes, isolating errors per ticker."""
-        from scangrok.scanner.dual_style_engine import TradeStyle
 
         if isinstance(tickers, (str, bytes)):
             raise TypeError("tickers must be a sequence, not a string.")
@@ -126,6 +127,6 @@ class YahooOHLCProvider:
                     TradeStyle.SHORT_TERM: frames["short_term"],
                     TradeStyle.SWING: frames["swing"],
                 }
-            except (ValueError, TypeError, RuntimeError, OSError) as exc:
+            except Exception as exc:  # noqa: BLE001 - isolate provider failures per symbol
                 errors[symbol] = f"{type(exc).__name__}: {exc}"
         return watchlist, errors
