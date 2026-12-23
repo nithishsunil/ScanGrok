@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -164,3 +165,39 @@ class PublicOptionsMarketDataProvider:
                 for contract in puts
             ),
         )
+
+
+def build_public_options_provider(
+    settings: Mapping[str, Any],
+    *,
+    public_client: PublicApiClient | None = None,
+) -> PublicOptionsMarketDataProvider:
+    """Build the Public-first options provider from loaded ScanGrok settings.
+
+    Pass an existing PublicApiClient to share its authenticated session with
+    equity market-data reads; otherwise credentials are read from settings.
+    """
+    if not isinstance(settings, Mapping):
+        raise TypeError("settings must be a mapping.")
+    if public_client is None:
+        credentials = settings.get("credentials", {})
+        if not isinstance(credentials, Mapping):
+            raise TypeError("Loaded credentials must be a mapping.")
+        secret_key = credentials.get("public_secret_key", "")
+        account_number = credentials.get("public_account_number", "") or None
+        if not isinstance(secret_key, str) or not secret_key.strip():
+            raise ValueError(
+                "PUBLIC_SECRET_KEY is required to initialize Public options data."
+            )
+        options_settings = settings.get("options", {})
+        timeout_seconds = 20.0
+        if isinstance(options_settings, Mapping):
+            provider_settings = options_settings.get("provider", {})
+            if isinstance(provider_settings, Mapping):
+                timeout_seconds = float(provider_settings.get("timeout_seconds", 20))
+        public_client = PublicApiClient(
+            secret_key=secret_key,
+            account_number=account_number,
+            timeout_seconds=timeout_seconds,
+        )
+    return PublicOptionsMarketDataProvider(public_client)
