@@ -5,7 +5,7 @@ target or option-pricing model. This implementation evaluates debit spreads.
 """
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
