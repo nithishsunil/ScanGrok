@@ -48,3 +48,9 @@ def test_wrong_credit_debit_direction_rejected():
 def test_limit_price_cannot_exceed_width():
     with pytest.raises(OrderValidationError, match="no greater"):
         validate_and_calculate_vertical_risk(vertical("DEBIT", "5.01"))
+
+def test_unsupported_order_metadata_is_rejected():
+    order = vertical()
+    order["OSOs"] = []
+    with pytest.raises(OrderValidationError, match="Unsupported order fields"):
+        validate_and_calculate_vertical_risk(order)
