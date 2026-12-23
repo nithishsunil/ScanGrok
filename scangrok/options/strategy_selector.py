@@ -190,6 +190,12 @@ def evaluate_qualified_setups(
         raise TypeError("setups must be a sequence of SetupResult values.")
     if not isinstance(instrument_type, str) or instrument_type.upper() not in {"EQUITY", "INDEX"}:
         raise ValueError("instrument_type must be EQUITY or INDEX.")
+    if (
+        not isinstance(min_reward_risk_ratio, Decimal)
+        or not min_reward_risk_ratio.is_finite()
+        or min_reward_risk_ratio <= 0
+    ):
+        raise ValueError("min_reward_risk_ratio must be a finite positive Decimal.")
 
     evaluation_date = as_of_date or date.today()
     expiration_cache: dict[str, str | None] = {}
