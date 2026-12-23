@@ -31,25 +31,21 @@ universe:
           endpoint: sp500-constituent
           symbol_field: symbol
           source_name: FMP S&P 500
-
-<<<<<<< HEAD
         nasdaq:
           endpoint: nasdaq-constituent
           symbol_field: symbol
           source_name: FMP Nasdaq
-=======
+
     ishares:
       enabled: true
       timeout_seconds: 30
       iwb_url: "https://www.ishares.com/us/products/239707/fund/latest-holdings.csv"
       iwr_url: "https://www.ishares.com/us/products/239718/fund/latest-holdings.csv"
->>>>>>> 88244ea (Use current iShares holdings CSV endpoints)
 
-<<<<<<< HEAD
     yahoo:
       enabled: false
       role: fallback
-=======
+
   # Add "midcap" to active_lists to enable the separate IWR bucket.
   # When enabled, IWR symbols are removed from Russell 1000 ex-S&P 500.
 
@@ -58,4 +54,3 @@ tradeability:
   min_share_price: 10.0
   min_average_daily_dollar_volume: 20000000.0
   max_quote_age_seconds: 300
->>>>>>> b28ec86 (Configure default equity tradeability thresholds)
