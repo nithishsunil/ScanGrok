@@ -129,14 +129,15 @@ class TradeStationSimClient:
         self.verify_sim_account()
         return self._request("GET", f"/brokerage/accounts/{self.credentials.sim_account_id}/orders")
 
-    def preview_order(self, order: Mapping[str, Any]) -> dict[str, Any]:
+    def preview_order(self, order: Mapping[str, Any], *, order_confirm_id: str) -> dict[str, Any]:
+        """Preview an order using a caller-generated unique confirmation ID."""
+        if not order_confirm_id or len(order_confirm_id) > 22:
+            raise TradeStationConfigurationError("A unique OrderConfirmID of at most 22 characters is required.")
         self.verify_sim_account()
         request = dict(order)
         request["AccountID"] = self.credentials.sim_account_id
-        result = self._request("PREVIEW", "/orderexecution/orderconfirm", payload=request)
-        if not result.get("OrderConfirmId") and not result.get("OrderConfirmID"):
-            raise TradeStationAPIError("TradeStation preview response did not include OrderConfirmId.")
-        return result
+        request["OrderConfirmID"] = order_confirm_id
+        return self._request("PREVIEW", "/orderexecution/orderconfirm", payload=request)
 
     def place_order(self, order: Mapping[str, Any], *, order_confirm_id: str) -> dict[str, Any]:
         """Submit once to SIM; never retry an uncertain order submission."""

@@ -53,8 +53,8 @@ def main() -> int:
             raise ValueError(f"Risk check rejected order: {decision.reason}")
         client = TradeStationSimClient.from_env()
         if args.mode == "preview":
-            preview = client.preview_order(order)
-            confirm_id = preview.get("OrderConfirmId") or preview.get("OrderConfirmID")
+            confirm_id = uuid4().hex[:22]
+            preview = client.preview_order(order, order_confirm_id=confirm_id)
             artifact = {
                 "order": order, "order_confirm_id": confirm_id, "max_loss": str(max_loss),
                 "risk_type": str(raw["risk_type"]).upper(),

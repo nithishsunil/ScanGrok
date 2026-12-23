@@ -31,9 +31,10 @@ def make_client(session):
 
 def test_preview_uses_confirmation_endpoint_without_submitting():
     session = Session([Response({"OrderConfirmId": "confirm-123"})])
-    result = make_client(session).preview_order({"Symbol": "AAPL"})
-    assert result["OrderConfirmId"] == "confirm-123"
+    result = make_client(session).preview_order({"Symbol": "AAPL"}, order_confirm_id="confirm-123")
+    assert result == {"OrderConfirmId": "confirm-123"}
     assert session.post_calls[-1]["url"] == f"{SIM_API_BASE_URL}/orderexecution/orderconfirm"
+    assert session.post_calls[-1]["json"]["OrderConfirmID"] == "confirm-123"
     assert not any(c["url"].endswith("/orderexecution/orders") for c in session.post_calls)
 
 def test_submit_uses_preview_id_and_sim_account():
