@@ -7,11 +7,11 @@ import html
 import io
 import json
 from collections.abc import Mapping, Sequence
-from math import isfinite
 from dataclasses import asdict, is_dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from enum import Enum
+from math import isfinite
 from pathlib import Path
 from typing import Any
 
