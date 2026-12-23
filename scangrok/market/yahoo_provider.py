@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
 from datetime import UTC, datetime
 from math import isfinite
 from typing import Any
@@ -11,6 +10,7 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
+from scangrok.market.data_models import MarketDataBatch
 from scangrok.scanner.tradeability_engine import QuoteSnapshot
 
 MARKET_TIMEZONE = ZoneInfo("America/New_York")
@@ -24,19 +24,6 @@ DEFAULT_BATCH_SIZE = 100
 
 class MarketDataError(RuntimeError):
     """Raised when a provider cannot produce usable market data."""
-
-
-@dataclass(frozen=True)
-class MarketDataBatch:
-    """Quotes and per-symbol errors returned by one provider request."""
-
-    provider: str
-    quotes: dict[str, QuoteSnapshot]
-    errors: dict[str, str]
-
-    @property
-    def tickers_requested(self) -> int:
-        return len(self.quotes) + len(self.errors)
 
 
 def _default_ticker_factory(ticker: str) -> Any:
@@ -143,6 +130,8 @@ def _quote_from_history(
         last_price=last_price,
         average_daily_dollar_volume=_average_daily_dollar_volume(daily, now),
         timestamp=quote_timestamp,
+        price_provider="yahoo_finance",
+        liquidity_provider="yahoo_finance",
     )
 
 
@@ -257,13 +246,13 @@ class YahooFinanceMarketDataProvider:
                         _ticker_history(daily, symbol, len(chunk)),
                         now,
                     )
-            except (OSError, ValueError, TypeError, KeyError, IndexError, RuntimeError):
+            except Exception:  # noqa: BLE001 - isolate unpredictable yfinance failures
                 # Retry independently so a single bad symbol does not discard
                 # all otherwise usable data from the failed batch.
                 for symbol in chunk:
                     try:
                         quotes[symbol] = self.fetch_quote(symbol)
-                    except (OSError, ValueError, TypeError, KeyError, IndexError, RuntimeError) as ticker_exc:
+                    except Exception as ticker_exc:  # noqa: BLE001 - report per-symbol provider errors
                         errors[symbol] = f"{type(ticker_exc).__name__}: {ticker_exc}"
 
         return MarketDataBatch(

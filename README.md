@@ -26,3 +26,24 @@ The quote endpoint requires the `marketdata` scope on the Public API key.
 See the [Public API quickstart](https://public.com/api/docs/quickstart),
 [account portfolio guide](https://public.com/api/docs/templates/get-account-balance),
 and [quote endpoint documentation](https://public.com/api/docs/resources/market-data/get-quotes).
+
+
+## Unified market data and fallback (V16.6)
+
+The configured market-data chain uses Public.com as the primary real-time
+equity quote source and Yahoo Finance as the secondary source. Public quotes
+provide the last trade and its timestamp; Yahoo supplies the 20-completed-
+session average daily dollar volume used by ScanGrok's liquidity filter.
+
+A fresh Public last trade is combined with Yahoo's liquidity metric. If the
+Public quote is missing, invalid, or older than
+`market_data.max_quote_age_seconds`, ScanGrok uses a complete fresh Yahoo
+quote instead. Provider provenance is retained separately for price and
+liquidity, and fallback decisions are included in the returned market-data
+batch diagnostics.
+
+The provider factory is available as
+`scangrok.market.market_data_factory.build_market_data_provider(settings)`.
+Pass the mapping returned by `load_settings()`; credentials are read from
+`PUBLIC_SECRET_KEY` and the optional `PUBLIC_ACCOUNT_NUMBER` environment
+variables. This integration remains read-only and never submits orders.
