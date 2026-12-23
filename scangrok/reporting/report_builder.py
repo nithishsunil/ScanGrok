@@ -6,21 +6,22 @@ import csv
 import html
 import io
 import json
+from math import isfinite
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, is_dataclass
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from enum import Enum
 from pathlib import Path
 from typing import Any
 
 from scangrok.intelligence.market_analyst import AIAnalysis
-from scangrok.scanner.multi_ticker_engine import ScanBatch
-from scangrok.scanner.scoring import ScoreResult
 from scangrok.options.strategy_selector import (
     OptionStrategyResult,
     QualifiedOptionsBatch,
 )
+from scangrok.scanner.multi_ticker_engine import ScanBatch
+from scangrok.scanner.scoring import ScoreResult
 
 REPORT_VERSION = "16.8"
 CSV_FIELDS = (
@@ -44,7 +45,7 @@ def _json_value(value: Any) -> Any:
     if value is None or isinstance(value, (str, int, bool)):
         return value
     if isinstance(value, float):
-        return value if value == value and abs(value) != float("inf") else None
+        return value if isfinite(value) else None
     if isinstance(value, (datetime, date)):
         return value.isoformat()
     if isinstance(value, Decimal):
@@ -116,13 +117,13 @@ def build_scan_report(
             "options": _option_summary(option),
         })
 
-    timestamp = generated_at or datetime.now(timezone.utc)
+    timestamp = generated_at or datetime.now(UTC)
     if timestamp.tzinfo is None:
         raise ValueError("generated_at must be timezone-aware.")
 
     return {
         "report_version": REPORT_VERSION,
-        "generated_at": timestamp.astimezone(timezone.utc).isoformat(),
+        "generated_at": timestamp.astimezone(UTC).isoformat(),
         "summary": {
             "tickers_submitted": batch.tickers_submitted,
             "tickers_scanned": batch.tickers_scanned,
