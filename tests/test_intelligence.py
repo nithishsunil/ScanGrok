@@ -145,10 +145,21 @@ def test_veto_requires_reason():
         MarketAnalyst(GeminiLLMClient(client=fake)).analyze({"ticker": "AAPL"})
 
 
-def test_invalid_json_response_rejected():
-    fake = FakeClient(["not json"])
+def test_invalid_json_from_primary_uses_fallback():
+    fake = FakeClient(["not json", json.dumps(valid_payload())])
 
-    with pytest.raises(MarketAnalysisError, match="valid JSON"):
+    result = MarketAnalyst(GeminiLLMClient(client=fake)).analyze(
+        {"ticker": "AAPL"}
+    )
+
+    assert result.fallback_used is True
+    assert result.model == "gemini-4-hydrogen"
+
+
+def test_invalid_json_from_all_models_raises_generation_error():
+    fake = FakeClient(["not json", "still not json"])
+
+    with pytest.raises(LLMGenerationError, match="All configured fast models failed"):
         MarketAnalyst(GeminiLLMClient(client=fake)).analyze({"ticker": "AAPL"})
 
 
