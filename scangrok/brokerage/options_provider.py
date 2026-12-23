@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
-from typing import Any
+from typing import Any, Self
 
 from scangrok.brokerage.options_models import (
     OptionChain,
@@ -128,7 +128,7 @@ class PublicOptionsMarketDataProvider:
         if self._owns_client:
             self._client.close()
 
-    def __enter__(self) -> PublicOptionsMarketDataProvider:
+    def __enter__(self) -> Self:
         return self
 
     def __exit__(self, *_: object) -> None:
