@@ -62,6 +62,11 @@ market_data:
       batch_size: 100
 
 options:
+  provider:
+    enabled: true
+    timeout_seconds: 20
+    instrument_type: EQUITY
+  min_reward_risk_ratio: 1.5
   eligibility:
     min_open_interest: 100
     min_volume: 10
