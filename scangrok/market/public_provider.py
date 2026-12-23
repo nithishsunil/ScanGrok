@@ -16,7 +16,8 @@ def _parse_timestamp(value: Any) -> datetime | None:
     if not isinstance(value, str) or not value.strip():
         return None
     try:
-        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+        # Normalize the UTC suffix for Python versions/parsers that need an offset.
+        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))  # noqa: FURB162
     except ValueError:
         return None
     if parsed.tzinfo is None or parsed.utcoffset() is None:
