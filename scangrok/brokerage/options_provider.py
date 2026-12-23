@@ -37,9 +37,12 @@ def _integer(value: Any, field: str) -> int | None:
     if isinstance(value, bool):
         raise PublicOptionsDataError(f"Invalid integer value for option field {field}.")
     try:
-        parsed = int(value)
-    except (TypeError, ValueError) as exc:
+        numeric = Decimal(str(value))
+    except (InvalidOperation, TypeError, ValueError) as exc:
         raise PublicOptionsDataError(f"Invalid integer value for option field {field}.") from exc
+    if not numeric.is_finite() or numeric != numeric.to_integral_value():
+        raise PublicOptionsDataError(f"Invalid integer value for option field {field}.")
+    parsed = int(numeric)
     if parsed < 0:
         raise PublicOptionsDataError(f"Negative value for option field {field}.")
     return parsed
