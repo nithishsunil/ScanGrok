@@ -6,6 +6,7 @@ import pytest
 
 from scangrok.brokerage.options_models import OptionChain, OptionContractQuote, OptionGreeks
 from scangrok.options.strategy_selector import evaluate_qualified_setups, evaluate_setup_chain
+from scangrok.scanner.multi_ticker_engine import ScanBatch, evaluate_scan_options
 from scangrok.scanner.dual_style_engine import Direction, SetupResult, SetupStatus, TradeStyle
 
 
@@ -124,3 +125,24 @@ def test_no_future_expiration_returns_actionable_result():
     assert len(result.results) == 1
     assert result.results[0].expiration_date is None
     assert "no valid expiration" in result.results[0].reason
+
+
+def test_scanner_integration_passes_only_qualified_setups_to_options_provider():
+    provider = FakeProvider(make_chain())
+    qualified = make_setup()
+    watchlist = make_setup(status=SetupStatus.WATCHLIST)
+    batch = ScanBatch(
+        results=(qualified, watchlist),
+        errors={},
+        tickers_submitted=1,
+        tickers_scanned=1,
+    )
+
+    result = evaluate_scan_options(
+        batch, provider, as_of_date=date(2026, 12, 22)
+    )
+
+    assert len(result.results) == 1
+    assert result.results[0].setup == qualified
+    assert provider.expiration_calls == [("AAPL", "EQUITY")]
+    assert provider.chain_calls == [("AAPL", "2026-12-25", "EQUITY")]
