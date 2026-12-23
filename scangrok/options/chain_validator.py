@@ -80,11 +80,17 @@ def _rejection_reason(
     contract: OptionContractQuote,
     config: OptionEligibilityConfig,
 ) -> str | None:
-    if contract.strike is None or contract.strike <= 0:
+    if contract.strike is None or not contract.strike.is_finite() or contract.strike <= 0:
         return "Missing or invalid strike."
     if contract.bid is None or contract.ask is None:
         return "Missing bid or ask quote."
-    if contract.bid <= 0 or contract.ask <= 0 or contract.ask < contract.bid:
+    if (
+        not contract.bid.is_finite()
+        or not contract.ask.is_finite()
+        or contract.bid <= 0
+        or contract.ask <= 0
+        or contract.ask < contract.bid
+    ):
         return "Invalid bid/ask market."
     if contract.volume is None:
         return "Volume unavailable; liquidity cannot be verified."
