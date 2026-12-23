@@ -6,7 +6,7 @@ target or option-pricing model. This implementation evaluates debit spreads.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 from typing import Protocol
@@ -76,23 +76,40 @@ def _spread_candidates(
 ) -> tuple[list[DebitSpreadCandidate], tuple[RejectedOption, ...]]:
     option_type = "CALL" if setup.direction == Direction.BULLISH else "PUT"
     contracts = chain.calls if option_type == "CALL" else chain.puts
-    selection = select_eligible_contracts(contracts, option_type=option_type, config=config)
+    long_selection = select_eligible_contracts(
+        contracts, option_type=option_type, config=config
+    )
+    # A vertical's short leg is normally farther OTM and can have a lower
+    # delta than the long-leg entry filter. Keep its liquidity/spread checks,
+    # but allow delta down to 0.05 before enforcing short_delta < long_delta.
+    short_config = replace(config, min_abs_delta=Decimal("0.05"))
+    short_selection = select_eligible_contracts(
+        contracts, option_type=option_type, config=short_config
+    )
     expected_sign = Decimal(1) if option_type == "CALL" else Decimal(-1)
-    directional = [
-        contract for contract in selection.eligible
+    directional_longs = [
+        contract for contract in long_selection.eligible
         if contract.greeks.delta is not None and contract.greeks.delta * expected_sign > 0
     ]
-    rejected = list(selection.rejected)
+    directional_shorts = [
+        contract for contract in short_selection.eligible
+        if contract.greeks.delta is not None and contract.greeks.delta * expected_sign > 0
+    ]
+    rejected = list(short_selection.rejected)
     rejected.extend(
-        RejectedOption(contract, f"Delta sign does not agree with {setup.direction.value.lower()} direction.")
-        for contract in selection.eligible if contract not in directional
+        RejectedOption(
+            contract,
+            f"Delta sign does not agree with {setup.direction.value.lower()} direction.",
+        )
+        for contract in short_selection.eligible
+        if contract not in directional_shorts
     )
 
     candidates: list[DebitSpreadCandidate] = []
-    for long_leg in directional:
+    for long_leg in directional_longs:
         if long_leg.ask is None or long_leg.strike is None:
             continue
-        for short_leg in directional:
+        for short_leg in directional_shorts:
             if short_leg.symbol == long_leg.symbol or short_leg.bid is None or short_leg.strike is None:
                 continue
             long_delta = abs(long_leg.greeks.delta or Decimal(0))
