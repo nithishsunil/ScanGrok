@@ -246,13 +246,13 @@ class YahooFinanceMarketDataProvider:
                         _ticker_history(daily, symbol, len(chunk)),
                         now,
                     )
-            except Exception:
+            except Exception:  # noqa: BLE001 - isolate unpredictable yfinance failures
                 # Retry independently so a single bad symbol does not discard
                 # all otherwise usable data from the failed batch.
                 for symbol in chunk:
                     try:
                         quotes[symbol] = self.fetch_quote(symbol)
-                    except Exception as ticker_exc:
+                    except Exception as ticker_exc:  # noqa: BLE001 - report per-symbol provider errors
                         errors[symbol] = f"{type(ticker_exc).__name__}: {ticker_exc}"
 
         return MarketDataBatch(
