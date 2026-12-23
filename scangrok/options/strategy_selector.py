@@ -12,7 +12,6 @@ from decimal import Decimal
 from typing import Protocol
 
 from scangrok.brokerage.options_models import OptionChain, OptionContractQuote
-from scangrok.brokerage.public_provider import PublicApiError
 from scangrok.options.chain_validator import (
     OptionEligibilityConfig,
     RejectedOption,
@@ -252,6 +251,6 @@ def evaluate_qualified_setups(
                 setup, chain_cache[cache_key], config=config,
                 min_reward_risk_ratio=min_reward_risk_ratio,
             ))
-        except (PublicApiError, ValueError, TypeError) as exc:  # isolate data/provider failures
+        except (RuntimeError, ValueError, TypeError) as exc:  # isolate data/provider failures
             errors[key] = str(exc)
     return QualifiedOptionsBatch(tuple(results), errors)
