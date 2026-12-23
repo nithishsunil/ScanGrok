@@ -12,7 +12,6 @@ from typing import Any, Self
 
 import httpx
 
-
 DEFAULT_BASE_URL = "https://api.public.com"
 DEFAULT_TIMEOUT_SECONDS = 20.0
 DEFAULT_TOKEN_VALIDITY_MINUTES = 60
