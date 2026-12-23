@@ -49,6 +49,8 @@ class QuoteSnapshot:
     last_price: float | None
     average_daily_dollar_volume: float | None
     timestamp: datetime | None
+    price_provider: str | None = None
+    liquidity_provider: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.ticker, str) or not self.ticker.strip():
