@@ -8,7 +8,7 @@ from math import isfinite
 from typing import Any
 
 from scangrok.brokerage.public_provider import PublicApiClient, PublicApiError
-from scangrok.market.yahoo_provider import MarketDataBatch
+from scangrok.market.data_models import MarketDataBatch
 from scangrok.scanner.tradeability_engine import QuoteSnapshot
 
 
