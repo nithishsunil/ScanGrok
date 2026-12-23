@@ -220,3 +220,32 @@ def test_options_provider_factory_accepts_shared_public_client():
 def test_options_provider_factory_requires_public_secret():
     with pytest.raises(ValueError, match="PUBLIC_SECRET_KEY"):
         build_public_options_provider({"credentials": {}})
+
+
+def test_non_finite_option_quote_value_is_rejected():
+    def handler(request):
+        response = auth_or_account(request)
+        if response:
+            return response
+        return httpx.Response(
+            200,
+            json={
+                "baseSymbol": "AAPL",
+                "calls": [
+                    {
+                        "instrument": {"symbol": "AAPL261225C00200000"},
+                        "bid": "NaN",
+                    }
+                ],
+                "puts": [],
+            },
+        )
+
+    client = make_client(handler)
+    try:
+        with pytest.raises(PublicOptionsDataError, match="Non-finite"):
+            PublicOptionsMarketDataProvider(client).get_chain(
+                "AAPL", "2026-12-25"
+            )
+    finally:
+        client.close()
