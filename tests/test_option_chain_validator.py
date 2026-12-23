@@ -27,7 +27,7 @@ def make_contract(
         underlying="AAPL",
         expiration_date="2026-12-25",
         option_type=option_type,
-        strike=Decimal("200"),
+        strike=Decimal(200),
         bid=Decimal(bid) if bid is not None else None,
         ask=Decimal(ask) if ask is not None else None,
         last=None,
@@ -76,6 +76,10 @@ def test_contract_fails_closed_with_specific_reason(updates, reason):
             ),
         )
         updates = {key: value for key, value in updates.items() if key != "delta"}
+    if "bid" in updates and updates["bid"] is not None:
+        updates["bid"] = Decimal(updates["bid"])
+    if "ask" in updates and updates["ask"] is not None:
+        updates["ask"] = Decimal(updates["ask"])
     item = replace(item, **updates)
     result = select_eligible_contracts([item], option_type="CALL")
     assert result.eligible == ()
