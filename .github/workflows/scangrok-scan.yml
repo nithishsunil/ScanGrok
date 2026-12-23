@@ -1,0 +1,82 @@
+name: ScanGrok scheduled scan
+
+on:
+  schedule:
+    # GitHub cron is UTC. The market-hours gate below handles ET daylight saving.
+    - cron: "*/15 13-21 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      max_tickers:
+        description: "Maximum symbols to scan (0 = full configured universe)"
+        required: false
+        default: "50"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scangrok-market-scan
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    name: Run ScanGrok
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Validate code
+        run: |
+          python -m ruff check scangrok tests
+          python -m pytest -q
+
+      - name: Check US regular market hours
+        id: market_hours
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os
+          from datetime import datetime, time
+          from zoneinfo import ZoneInfo
+
+          now = datetime.now(ZoneInfo("America/New_York"))
+          is_open = now.weekday() < 5 and time(9, 30) <= now.time().replace(tzinfo=None) < time(16, 0)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"open={'true' if is_open else 'false'}\n")
+          print(f"New York time: {now.isoformat()} | regular session: {is_open}")
+          PY
+
+      - name: Run scheduled scan
+        if: github.event_name == 'workflow_dispatch' || steps.market_hours.outputs.open == 'true'
+        env:
+          MAX_TICKERS: ${{ github.event_name == 'workflow_dispatch' && inputs.max_tickers || '50' }}
+        run: |
+          if [ "$MAX_TICKERS" = "0" ]; then
+            python -m scangrok --output-dir output/reports --formats json,csv,html
+          else
+            python -m scangrok --max-tickers "$MAX_TICKERS" --output-dir output/reports --formats json,csv,html
+          fi
+
+      - name: Upload scan reports
+        if: always() && (github.event_name == 'workflow_dispatch' || steps.market_hours.outputs.open == 'true')
+        uses: actions/upload-artifact@v4
+        with:
+          name: scangrok-reports-${{ github.run_number }}
+          path: output/reports/
+          if-no-files-found: warn
+          retention-days: 14

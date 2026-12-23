@@ -73,3 +73,39 @@ spreadsheet analysis, and HTML for a readable summary. AI scores are explicitly
 advisory quality assessments, not probabilities of profit; deterministic
 Python eligibility and risk rules remain authoritative. Reports contain no
 brokerage credentials and do not place or manage orders.
+
+
+## Scan orchestration and CLI (V16.9)
+
+V16.9 adds an end-to-end technical scan command. Yahoo Finance is the OHLC
+source for both configured scanner timeframes: five-minute candles for
+short-term setups and daily candles for swing setups. Each ticker is isolated,
+so missing or invalid Yahoo history is recorded as a per-symbol data error
+instead of stopping the remaining scan.
+
+Run the configured universe:
+
+```powershell
+python -m scangrok --output-dir output/reports --formats json,csv,html
+```
+
+Run a small explicit ticker set without refreshing the configured universe:
+
+```powershell
+python -m scangrok --tickers AAPL,MSFT,NVDA --output-dir output/reports
+```
+
+Useful arguments:
+
+- `--settings`: YAML settings path (default `config/settings.yaml`)
+- `--env`: environment file path (default `.env`)
+- `--tickers`: optional comma-separated ticker override
+- `--max-tickers`: cap the selected universe for a bounded run
+- `--output-dir`: report destination (default `output/reports`)
+- `--formats`: comma-separated subset of `json,csv,html`
+
+The orchestration layer only supplies historical OHLC to the existing
+`scan_watchlist()` engine. It does not change RSI/KDJ rules, eligibility,
+quantitative scoring, AI assessments, or options selection. Report failures
+are returned as warnings and do not discard completed scan results. This
+milestone does not place orders or invoke brokerage trading actions.
