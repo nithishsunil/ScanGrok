@@ -64,7 +64,7 @@ class TradeStationSimClient:
             payload = response.json()
         except (requests.RequestException, ValueError) as exc:
             raise TradeStationAPIError(
-                "TradeStation SIM authentication failed; verify GitHub secrets and API-key permissions."
+                "TradeStation SIM authentication failed; verify configured GitHub environment variables and API-key permissions."
             ) from exc
         token = payload.get("access_token") if isinstance(payload, Mapping) else None
         if not isinstance(token, str) or not token:

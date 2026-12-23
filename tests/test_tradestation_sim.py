@@ -77,7 +77,7 @@ def test_account_check_uses_only_sim_api_host_and_matches_configured_account() -
     account = client.verify_sim_account()
     assert account["AccountID"] == "SIM123"
     assert session.gets[0]["url"] == f"{SIM_API_BASE_URL}/brokerage/accounts"
-    assert "api.tradestation.com/v3" not in session.gets[0]["url"]
+    assert not session.gets[0]["url"].startswith("https://api.tradestation.com/v3")
 
 
 def test_account_check_fails_closed_if_sim_account_is_not_listed() -> None:
