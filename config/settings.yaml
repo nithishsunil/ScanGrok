@@ -54,3 +54,18 @@ tradeability:
   min_share_price: 10.0
   min_average_daily_dollar_volume: 20000000.0
   max_quote_age_seconds: 300
+
+ai:
+  enabled: true
+  provider: gemini
+  api_key_env: GEMINI_API_KEY
+  models:
+    fast: gemini-3.8-flash
+    fast_fallback: gemini-4-hydrogen
+    deep: gemini-4-argon
+    deep_fallback: gemini-4-hydrogen
+    cheap: gemini-3.5-flash-lite
+    cheap_fallback: gemini-3.8-flash
+  generation:
+    temperature: 0.2
+    max_output_tokens: 1200
