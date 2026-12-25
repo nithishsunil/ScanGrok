@@ -7,10 +7,10 @@ qualification labels.
 
 ## Run
 
-Regenerate all three source reports in chronological order:
+To expand historical depth beyond the current 5-year baseline, regenerate all three source reports in chronological order using the supported 10-year Yahoo history window (subject to provider coverage):
 
 ```powershell
-python scripts/validate_regime_history.py --tickers AAPL,MSFT,NVDA --period 5y
+python scripts/validate_regime_history.py --tickers AAPL,MSFT,NVDA --period 10y
 python scripts/analyze_non_overlapping_diagnostics.py
 python scripts/analyze_signal_stability.py
 python scripts/analyze_evidence_depth.py
