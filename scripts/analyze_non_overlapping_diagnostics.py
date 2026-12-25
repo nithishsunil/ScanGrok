@@ -1,4 +1,4 @@
-"""Generate V16.15 non-overlapping directional diagnostics; research only."""
+"""Generate V16.16 selection-sensitivity diagnostics; research only."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from scangrok.research.non_overlapping_diagnostics import (
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Compare overlapping and non-overlapping directional outcomes; research only."
+        description="Measure non-overlapping sample sensitivity to start offsets; research only."
     )
     parser.add_argument(
         "--input",
@@ -22,10 +22,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--output",
-        default="output/regime-validation/non-overlapping-diagnostics.json",
+        default="output/regime-validation/selection-sensitivity.json",
     )
     parser.add_argument("--bootstrap-samples", type=int, default=2000)
-    parser.add_argument("--random-seed", type=int, default=1615)
+    parser.add_argument("--random-seed", type=int, default=1616)
     return parser
 
 
@@ -69,7 +69,7 @@ def main(argv: list[str] | None = None) -> int:
         raise ValueError("Input report contains no ticker observations.")
 
     output = {
-        "version": "V16.15",
+        "version": "V16.16",
         "research_only": True,
         "orders_placed": False,
         "source_report": str(source),
@@ -81,7 +81,7 @@ def main(argv: list[str] | None = None) -> int:
     }
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_text(json.dumps(output, indent=2, allow_nan=False), encoding="utf-8")
-    print(f"V16.15 non-overlapping diagnostics: {destination}")
+    print(f"V16.16 selection-sensitivity diagnostics: {destination}")
     print("Research only; no model/threshold fitting, signal changes, options P&L, or orders.")
     return 0
 
