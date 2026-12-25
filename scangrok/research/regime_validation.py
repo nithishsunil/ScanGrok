@@ -223,6 +223,21 @@ def validate_regime_walk_forward(
             if row["directional_signal"]
             and row["momentum_baseline_direction"] is not None
         ]
+        # The policy's bullish/bearish classification uses the same 20-session
+        # return sign as this momentum reference. Therefore this matched
+        # momentum comparison is directionally coupled by construction, not an
+        # independent test of policy value. Compare with buy-and-hold on the
+        # exact same policy-signal dates for an independent directional anchor.
+        matched_buy_and_hold_outcomes = [
+            row["outcomes"][str(horizon)]
+            for row in records if row["directional_signal"]
+        ]
+        matched_momentum_direction_agreements = [
+            row["directional_signal_direction"] == row["momentum_baseline_direction"]
+            for row in records
+            if row["directional_signal"]
+            and row["momentum_baseline_direction"] is not None
+        ]
         directional_by_regime = {}
         for regime in ("BULLISH", "BEARISH"):
             regime_outcomes = [
@@ -248,6 +263,23 @@ def validate_regime_walk_forward(
             "directional_by_stock_regime": directional_by_regime,
             "momentum_baseline_samples": len(momentum_outcomes),
             "matched_momentum_baseline_samples": len(matched_momentum_outcomes),
+            "matched_momentum_direction_agreement_pct": (
+                float(np.mean(matched_momentum_direction_agreements) * 100)
+                if matched_momentum_direction_agreements else None
+            ),
+            "matched_buy_and_hold_samples": len(matched_buy_and_hold_outcomes),
+            "matched_buy_and_hold_hit_rate_pct": (
+                float(np.mean([
+                    item["stock_return_pct"] > 0
+                    for item in matched_buy_and_hold_outcomes
+                ]) * 100) if matched_buy_and_hold_outcomes else None
+            ),
+            "matched_buy_and_hold_mean_return_pct": (
+                float(np.mean([
+                    item["stock_return_pct"]
+                    for item in matched_buy_and_hold_outcomes
+                ])) if matched_buy_and_hold_outcomes else None
+            ),
             "matched_momentum_baseline_hit_rate_pct": (
                 float(np.mean([
                     item["momentum_baseline_hit"]
@@ -308,6 +340,12 @@ def validate_regime_walk_forward(
         "lookahead_bias_control": (
             "Each signal uses SPY, stock and VIX bars dated no later than the "
             "decision session; outcomes use only subsequent sessions."
+        ),
+        "baseline_comparison_notes": (
+            "The matched 20-session momentum reference is directionally coupled "
+            "to the policy: bullish/bearish regime classification uses the same "
+            "20-session return sign. Use matched buy-and-hold metrics as the "
+            "independent directional anchor on policy-signal dates."
         ),
         "warmup_sessions": min_history_sessions,
         "decision_samples": len(records),
