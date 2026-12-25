@@ -54,7 +54,7 @@ def test_build_report_includes_summary_and_technical_details():
         provider_provenance={"price": "public", "liquidity": "yahoo"},
     )
 
-    assert report["report_version"] == "16.8"
+    assert report["report_version"] == "16.11"
     assert report["summary"]["qualified"] == 1
     assert report["setups"][0]["technical"]["rsi"] == 42.5
     assert report["provider_provenance"] == {

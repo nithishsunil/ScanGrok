@@ -23,11 +23,13 @@ from scangrok.options.strategy_selector import (
 from scangrok.scanner.multi_ticker_engine import ScanBatch
 from scangrok.scanner.scoring import ScoreResult, rank_candidates
 
-REPORT_VERSION = "16.8"
+REPORT_VERSION = "16.11"
 CSV_FIELDS = (
     "ticker", "style", "timeframe", "direction", "status", "rsi", "k", "d",
     "j", "crossover_recent", "technical_reason", "quant_score",
-    "quant_classification", "ai_score", "ai_confidence", "ai_veto",
+    "quant_classification", "quant_complete", "quant_missing_factors",
+    "quant_relative_strength", "quant_setup_quality", "quant_trend_strength",
+    "quant_relative_volume", "quant_liquidity", "ai_score", "ai_confidence", "ai_veto",
     "ai_summary", "option_type", "expiration_date", "long_contract",
     "long_strike", "long_ask", "short_contract", "short_strike", "short_bid",
     "net_debit", "max_loss", "max_profit", "reward_risk_ratio",
@@ -121,6 +123,9 @@ def build_scan_report(
     if timestamp.tzinfo is None:
         raise ValueError("generated_at must be timezone-aware.")
 
+    quant_complete = sum(1 for item in setups if (item["quantitative"] or {}).get("complete") is True)
+    quant_incomplete = sum(1 for item in setups if item["quantitative"] is not None and (item["quantitative"] or {}).get("complete") is False)
+
     return {
         "report_version": REPORT_VERSION,
         "generated_at": timestamp.astimezone(UTC).isoformat(),
@@ -133,6 +138,8 @@ def build_scan_report(
             "no_setup": len(batch.no_setup),
             "insufficient_data": len(batch.insufficient_data),
             "scan_errors": len(batch.errors),
+            "quant_scored": quant_complete,
+            "quant_incomplete": quant_incomplete,
             "options_evaluated": len(option_by_key),
             "options_errors": len(option_errors),
         },
@@ -156,6 +163,7 @@ def _csv_rows(report: Mapping[str, Any]) -> list[dict[str, Any]]:
     for item in report.get("setups", []):
         technical = item.get("technical") or {}
         quant = item.get("quantitative") or {}
+        factors = quant.get("factor_scores") or {}
         ai = item.get("ai_assessment") or {}
         options = item.get("options") or {}
         spread = options.get("selected_spread") or {}
@@ -175,6 +183,13 @@ def _csv_rows(report: Mapping[str, Any]) -> list[dict[str, Any]]:
             "technical_reason": technical.get("reason"),
             "quant_score": quant.get("score"),
             "quant_classification": quant.get("classification"),
+            "quant_complete": quant.get("complete"),
+            "quant_missing_factors": ";".join(quant.get("missing_factors") or []),
+            "quant_relative_strength": factors.get("relative_strength"),
+            "quant_setup_quality": factors.get("setup_quality"),
+            "quant_trend_strength": factors.get("trend_strength"),
+            "quant_relative_volume": factors.get("relative_volume"),
+            "quant_liquidity": factors.get("liquidity"),
             "ai_score": ai.get("ai_score"),
             "ai_confidence": ai.get("confidence"),
             "ai_veto": ai.get("veto"),
@@ -239,7 +254,9 @@ def render_html(report: Mapping[str, Any]) -> str:
         f"<p>Generated: {html.escape(str(report.get('generated_at', '')))}</p>"
         f"<p>Tickers scanned: {html.escape(str(summary.get('tickers_scanned', 0)))}"
         f" · Qualified: {html.escape(str(summary.get('qualified', 0)))}"
-        f" · Watchlist: {html.escape(str(summary.get('watchlist', 0)))}</p>"
+        f" · Watchlist: {html.escape(str(summary.get('watchlist', 0)))}"
+        f" · Quant scored: {html.escape(str(summary.get('quant_scored', 0)))}"
+        f" · Quant incomplete: {html.escape(str(summary.get('quant_incomplete', 0)))}</p>"
         "<p>AI score is advisory and is not a probability of profit.</p>"
         f"<table><thead><tr>{heading_html}</tr></thead><tbody>{''.join(body)}</tbody></table>"
         "</body></html>\n"

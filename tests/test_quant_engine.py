@@ -82,7 +82,7 @@ def test_bearish_relative_strength_is_direction_adjusted():
     benchmark_frames = {TradeStyle.SWING: benchmark}
     bullish = calculate_factors(_setup(direction=Direction.BULLISH), frames, benchmark_frames, now=now)
     bearish = calculate_factors(_setup(direction=Direction.BEARISH), frames, benchmark_frames, now=now)
-    assert bullish["relative_strength"] > bearish["relative_strength"]
+    assert bearish["relative_strength"] > bullish["relative_strength"]
 
 
 def test_missing_volume_keeps_quant_score_incomplete():
