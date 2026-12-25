@@ -276,7 +276,13 @@ def test_trade_plan_is_separate_and_exposes_reasons_and_underlying_levels():
         "signal_bar_timestamp": "2026-12-24 15:55",
         "entry_rule": "Break above signal high.", "invalidation_rule": "Break below stop.",
         "calculation_basis": "Completed candle.",
-    }})
+    }, "strategy_policy": {"status": "APPROVED_DIRECTIONAL",
+        "spy_regime": {"regime": "BULLISH", "reason": "SPY uptrend"},
+        "stock_regime": {"regime": "BULLISH", "reason": "Stock uptrend"},
+        "combined_regime": "SPY_BULLISH__STOCK_BULLISH",
+        "allowed_strategies": ["LONG_CALL", "BULL_CALL_DEBIT_SPREAD"],
+        "blocked_strategies": ["IRON_CONDOR", "IRON_BUTTERFLY"],
+        "reason": "Both trends bullish."}})
     report = build_scan_report(_batch(setup), quant_scores={
         "AAPL_SHORT_TERM_BULLISH": _score(88.0, "HIGH_QUALITY"),
     })
@@ -292,3 +298,15 @@ def test_trade_plan_is_separate_and_exposes_reasons_and_underlying_levels():
     assert "<h2>TRADE PLAN</h2>" in render_html(report)
     assert "Underlying ref" in render_html(report)
     assert "stock_entry_trigger" in render_csv(report)
+
+
+def test_trade_plan_fails_closed_when_market_regime_is_missing():
+    setup = _setup()
+    report = build_scan_report(
+        _batch(setup),
+        quant_scores={"AAPL_SHORT_TERM_BULLISH": _score(88.0, "HIGH_QUALITY")},
+    )
+    plan = report["trade_plan"][0]
+    assert plan["strategy_policy_status"] == "PENDING_MARKET_REGIME"
+    assert plan["allowed_strategies"] == []
+    assert plan["status"] == "PENDING_MARKET_REGIME"
