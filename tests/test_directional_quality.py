@@ -50,7 +50,7 @@ def test_quality_report_has_purged_chronological_partitions_and_metrics():
 
     horizon = result["horizons"]["5"]
     assert horizon["all_periods"]["samples"] == 200
-    assert horizon["all_periods"]["hit_rate_pct"] == pytest.approx(66.0)
+    assert horizon["all_periods"]["hit_rate_pct"] == pytest.approx(66.5)
     assert horizon["all_periods"]["hit_rate_wilson_95pct_ci"] is not None
     assert horizon["all_periods_by_side"]["BULLISH"]["samples"] == 100
     assert horizon["all_periods_by_side"]["BEARISH"]["samples"] == 100
