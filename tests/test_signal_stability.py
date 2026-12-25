@@ -91,9 +91,6 @@ def test_v1617_rejects_tiny_reserved_test_even_when_return_is_positive():
 
 def test_v1617_flags_selection_sign_instability():
     report = make_report()
-    report["results"]["AAPL"]["horizons"]["5"]["all_periods"]["selection_sensitivity"] = (
-        report["results"]["AAPL"]["horizons"]["5"]["all_periods"]["selection_sensitivity"]
-    )
     sensitivity = report["results"]["AAPL"]["horizons"]["5"]["all_periods"]["selection_sensitivity"]
     sensitivity["ranges_across_offsets"]["mean_signed_return_pct"] = {
         "min": -1.0, "max": 2.0
