@@ -217,6 +217,12 @@ def validate_regime_walk_forward(
             for row in records
             if row["momentum_baseline_direction"] is not None
         ]
+        matched_momentum_outcomes = [
+            row["outcomes"][str(horizon)]
+            for row in records
+            if row["directional_signal"]
+            and row["momentum_baseline_direction"] is not None
+        ]
         directional_by_regime = {}
         for regime in ("BULLISH", "BEARISH"):
             regime_outcomes = [
@@ -241,6 +247,19 @@ def validate_regime_walk_forward(
             "directional_samples": directional_count,
             "directional_by_stock_regime": directional_by_regime,
             "momentum_baseline_samples": len(momentum_outcomes),
+            "matched_momentum_baseline_samples": len(matched_momentum_outcomes),
+            "matched_momentum_baseline_hit_rate_pct": (
+                float(np.mean([
+                    item["momentum_baseline_hit"]
+                    for item in matched_momentum_outcomes
+                ]) * 100) if matched_momentum_outcomes else None
+            ),
+            "matched_momentum_baseline_mean_signed_return_pct": (
+                float(np.mean([
+                    item["momentum_baseline_signed_return_pct"]
+                    for item in matched_momentum_outcomes
+                ])) if matched_momentum_outcomes else None
+            ),
             "momentum_baseline_hit_rate_pct": (
                 float(np.mean([
                     item["momentum_baseline_hit"] for item in momentum_outcomes
