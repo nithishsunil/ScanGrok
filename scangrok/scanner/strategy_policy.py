@@ -50,7 +50,7 @@ def classify_market_regime(
         reason = "Positive 20-session return, bullish SMA20/SMA50 alignment and price above both averages."
     elif return20 <= -trend_return_pct and spread <= -trend_spread_pct and last < sma20 < sma50:
         regime = "BEARISH"
-        if adx is None or adx < float(config.get("adx_strong_trend_min", 25.0)):
+        if adx is None or adx < adx_strong_trend_min:
             regime = "MIXED"
         reason = "Negative 20-session return, bearish SMA20/SMA50 alignment and price below both averages."
     elif abs(return20) <= range_return_pct and abs(spread) <= range_spread_pct:
@@ -188,19 +188,32 @@ def evaluate_strategy_policy(
         "BULL_PUT_CREDIT_SPREAD", "BEAR_CALL_CREDIT_SPREAD",
         "IRON_CONDOR", "IRON_BUTTERFLY", "DEFINED_RISK_CREDIT_SPREAD",
     }
-    vix_blocked = vix.get("status") != "AVAILABLE" or not vix.get("premium_selling_permitted_by_vix", False)
-    if vix_blocked:
+    # Public's current option-chain IV is not a historical per-underlying IV
+    # series. Until that history is verified, no premium-selling structure is
+    # eligible, even when VIX is calm.
+    iv_rank_available = False
+    vix_permits_premium_selling = (
+        vix.get("status") == "AVAILABLE"
+        and bool(vix.get("premium_selling_permitted_by_vix", False))
+    )
+    premium_selling_blocked = not vix_permits_premium_selling or not iv_rank_available
+    if premium_selling_blocked:
         allowed = [item for item in allowed if item not in premium_selling_candidates]
         blocked.extend(sorted(premium_selling_candidates))
-        reasons.append(str(vix.get("reason")))
-    if vix.get("status") != "AVAILABLE":
-        reasons.append("VIX context is unavailable; all premium-selling structures fail closed.")
+        if vix.get("status") != "AVAILABLE":
+            reasons.append("VIX context is unavailable; all premium-selling structures fail closed.")
+        elif not vix_permits_premium_selling:
+            reasons.append(str(vix.get("reason")))
+        if not iv_rank_available:
+            reasons.append("Historical per-underlying IV Rank is unavailable; premium-selling structures remain pending.")
         if status == "APPROVED_NEUTRAL":
-            status = "PENDING_VIX_DATA"
-    # Public's documented option-chain data includes current IV, not a historical
-    # per-underlying IV series; IV Rank therefore remains unavailable until a
-    # verified historical-IV feed is implemented.
-    pending_data_strategies = sorted(premium_selling_candidates)
+            status = (
+                "PENDING_VIX_DATA" if vix.get("status") != "AVAILABLE"
+                else "PENDING_IV_HISTORY"
+            )
+    pending_data_strategies = sorted(
+        premium_selling_candidates if premium_selling_blocked else set()
+    )
     return {
         "status": status,
         "spy_regime": spy,
