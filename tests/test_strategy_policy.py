@@ -53,3 +53,13 @@ def test_missing_spy_data_fails_closed():
     policy = evaluate_strategy_policy(None, make_daily("BULLISH"), "BULLISH")
     assert policy["status"] == "PENDING_MARKET_REGIME"
     assert policy["allowed_strategies"] == []
+
+
+def test_neutral_policy_marks_directional_structures_blocked_and_engine_pending():
+    policy = evaluate_strategy_policy(
+        make_daily("RANGE"), make_daily("RANGE"), "BULLISH"
+    )
+    assert "BULL_CALL_DEBIT_SPREAD" in policy["blocked_strategies"]
+    assert "IRON_CONDOR" in policy["allowed_strategies"]
+    assert "IRON_CONDOR" in policy["pending_engine_strategies"]
+    assert "IRON_BUTTERFLY" in policy["pending_engine_strategies"]

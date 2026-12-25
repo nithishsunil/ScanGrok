@@ -39,7 +39,7 @@ CSV_FIELDS = (
     "net_debit", "max_loss", "max_profit", "reward_risk_ratio",
     "options_reason", "trade_plan_status", "stock_reference_price", "stock_entry_trigger", "stock_stop_loss", "stock_target", "stock_support", "stock_resistance", "stock_atr", "trade_plan_strategy", "trade_plan_expiration", "trade_plan_max_loss", "trade_plan_max_profit", "trade_plan_risk_reward", "ai_reason", "spy_regime", "stock_regime",
     "combined_regime", "allowed_strategies", "blocked_strategies",
-    "strategy_policy_status", "strategy_policy_reason",
+    "selector_supported_strategies", "pending_engine_strategies", "strategy_policy_status", "strategy_policy_reason",
 )
 
 
@@ -326,6 +326,8 @@ def _build_trade_plan(setups: Sequence[Mapping[str, Any]]) -> list[dict[str, Any
             status = policy.get("status") or "PENDING_MARKET_REGIME"
         elif not price:
             status = "PENDING_PRICE_LEVELS"
+        elif policy.get("status") == "APPROVED_NEUTRAL":
+            status = "PENDING_NEUTRAL_STRATEGY_ENGINE"
         elif not spread:
             status = "PENDING_OPTION_DATA"
         else:
@@ -369,6 +371,8 @@ def _build_trade_plan(setups: Sequence[Mapping[str, Any]]) -> list[dict[str, Any
             "combined_regime": policy.get("combined_regime"),
             "allowed_strategies": policy.get("allowed_strategies") or [],
             "blocked_strategies": policy.get("blocked_strategies") or [],
+            "selector_supported_strategies": policy.get("selector_supported_strategies") or [],
+            "pending_engine_strategies": policy.get("pending_engine_strategies") or [],
             "strategy_policy_reason": policy.get("reason"),
             "strategy_policy_status": policy.get("status") or "PENDING_MARKET_REGIME",
             "status": status,
@@ -460,6 +464,8 @@ def _csv_rows(report: Mapping[str, Any]) -> list[dict[str, Any]]:
             "combined_regime": policy.get("combined_regime"),
             "allowed_strategies": ";".join(policy.get("allowed_strategies") or []),
             "blocked_strategies": ";".join(policy.get("blocked_strategies") or []),
+            "selector_supported_strategies": ";".join(policy.get("selector_supported_strategies") or []),
+            "pending_engine_strategies": ";".join(policy.get("pending_engine_strategies") or []),
             "strategy_policy_status": policy.get("status") or "PENDING_MARKET_REGIME",
             "strategy_policy_reason": policy.get("reason"),
         })
@@ -541,7 +547,7 @@ def render_html(report: Mapping[str, Any]) -> str:
         "Resistance", "Strategy", "Expiration", "Long contract", "Short contract",
         "Max risk", "Max profit", "R/R", "SPY regime", "Stock regime",
         "Combined regime", "Allowed strategies", "Blocked strategies",
-        "Policy status", "Policy reason", "Status",
+        "Selector-supported strategies", "Pending strategy engines", "Policy status", "Policy reason", "Status",
     )
     trade_plan_head = "".join(f"<th>{html.escape(label)}</th>" for label in trade_plan_headings)
     trade_plan_html = (

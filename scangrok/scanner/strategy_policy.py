@@ -75,7 +75,8 @@ def evaluate_strategy_policy(
             "status": "POLICY_DISABLED", "spy_regime": {"regime": "UNKNOWN", "reason": "Policy disabled."},
             "stock_regime": {"regime": "UNKNOWN", "reason": "Policy disabled."},
             "combined_regime": "POLICY_DISABLED", "allowed_strategies": [],
-            "blocked_strategies": ["ALL"], "reason": "Strategy policy is disabled; no options strategy is approved.",
+            "blocked_strategies": ["ALL"], "selector_supported_strategies": [],
+            "pending_engine_strategies": [], "reason": "Strategy policy is disabled; no options strategy is approved.",
             "direction": direction, "policy_version": "1.0",
         }
     thresholds = {
@@ -131,6 +132,12 @@ def evaluate_strategy_policy(
         reasons.append("Combined market regime does not permit a strategy.")
     if "IRON_CONDOR" not in allowed:
         blocked.append("DEFINED_RISK_CREDIT_SPREAD") if status != "APPROVED_NEUTRAL" else None
+    if status == "APPROVED_NEUTRAL":
+        blocked.extend([
+            "LONG_CALL", "LONG_PUT", "BULL_CALL_DEBIT_SPREAD",
+            "BEAR_PUT_DEBIT_SPREAD", "BULL_PUT_CREDIT_SPREAD",
+            "BEAR_CALL_CREDIT_SPREAD",
+        ])
     if status == "APPROVED_DIRECTIONAL":
         blocked.extend(
             item for item in [
@@ -152,6 +159,11 @@ def evaluate_strategy_policy(
         "combined_regime": f"SPY_{spy_regime}__STOCK_{stock_regime}",
         "allowed_strategies": allowed,
         "blocked_strategies": list(dict.fromkeys(blocked)),
+        "selector_supported_strategies": ["BULL_CALL_DEBIT_SPREAD", "BEAR_PUT_DEBIT_SPREAD"],
+        "pending_engine_strategies": [
+            strategy for strategy in allowed
+            if strategy not in {"BULL_CALL_DEBIT_SPREAD", "BEAR_PUT_DEBIT_SPREAD"}
+        ],
         "reason": " ".join(reasons),
         "direction": direction,
         "policy_version": "1.0",
