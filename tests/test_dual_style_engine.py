@@ -274,3 +274,23 @@ def test_trade_plan_uses_completed_candle_and_calculates_directional_levels():
     assert bearish["stop_loss"] > 12.0
     assert bearish["target"] < bearish["entry_trigger"]
     assert "newest provider candle excluded" in bullish["calculation_basis"]
+
+
+def test_scan_watchlist_attaches_spy_and_stock_strategy_policy():
+    from scangrok.scanner.multi_ticker_engine import scan_watchlist
+
+    rising = np.linspace(80.0, 120.0, 80)
+    daily = make_ohlc(rising)
+    intraday = make_ohlc(np.linspace(100.0, 110.0, 100))
+    batch = scan_watchlist(
+        {"AAPL": {
+            TradeStyle.SHORT_TERM: intraday,
+            TradeStyle.SWING: daily,
+        }},
+        spy_daily_data=daily,
+    )
+    assert all(result.strategy_policy is not None for result in batch.results)
+    assert all(
+        result.strategy_policy["status"] == "APPROVED_DIRECTIONAL"
+        for result in batch.results
+    )

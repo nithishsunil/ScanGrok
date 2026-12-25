@@ -27,6 +27,7 @@ def make_setup(*, status=SetupStatus.QUALIFIED, direction=Direction.BULLISH):
         ticker="AAPL", style=TradeStyle.SHORT_TERM, timeframe="5m",
         direction=direction, status=status, rsi=40.0, k=20.0, d=15.0, j=30.0,
         crossover_recent=True, reason="qualified test setup", bars=100,
+        strategy_policy={"status": "APPROVED_DIRECTIONAL"},
     )
 
 
