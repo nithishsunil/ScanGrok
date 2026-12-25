@@ -84,3 +84,12 @@ def test_walk_forward_tracks_bearish_direction_separately():
     assert result["signal_diagnostics"]["directional_signal_counts_by_side"]["BEARISH"] > 0
     assert result["horizons"]["5"]["directional_by_stock_regime"]["BEARISH"]["samples"] > 0
     assert result["horizons"]["5"]["directional_by_stock_regime"]["BEARISH"]["hit_rate_pct"] == 100.0
+
+    summary = result["horizons"]["5"]
+    # Momentum direction shares the policy's 20-session return-sign condition;
+    # buy-and-hold is an independent same-date reference for bearish signals.
+    assert summary["matched_momentum_direction_agreement_pct"] == 100.0
+    assert summary["directional_hit_rate_pct"] == summary["matched_momentum_baseline_hit_rate_pct"]
+    assert summary["matched_buy_and_hold_samples"] == summary["directional_samples"]
+    assert summary["matched_buy_and_hold_hit_rate_pct"] == 0.0
+    assert summary["matched_buy_and_hold_mean_return_pct"] < 0
