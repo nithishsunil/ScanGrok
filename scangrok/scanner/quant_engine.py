@@ -76,8 +76,13 @@ def _relative_strength(
     lookback = 12 if style == TradeStyle.SHORT_TERM else 20
     if stock_close is None or benchmark_close is None:
         return None
-    stock_return = _return_pct(stock_close, lookback)
-    benchmark_return = _return_pct(benchmark_close, lookback)
+    aligned = pd.concat(
+        {"stock": stock_close, "benchmark": benchmark_close},
+        axis=1,
+        join="inner",
+    ).dropna()
+    stock_return = _return_pct(aligned["stock"], lookback)
+    benchmark_return = _return_pct(aligned["benchmark"], lookback)
     if stock_return is None or benchmark_return is None:
         return None
     directional_excess = stock_return - benchmark_return
