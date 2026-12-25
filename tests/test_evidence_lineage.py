@@ -116,14 +116,20 @@ def test_v1619_detects_seed_horizon_spacing_violation():
     assert audit["passed"] is False
 
 
-def test_v1619_detects_holdout_boundary_leakage():
+def test_v1619_all_periods_may_include_reserved_test_but_test_window_may_not_leak():
     inputs = list(_inputs())
-    inputs[1]["results"]["AAPL"]["horizons"]["5"]["all_periods"]["non_overlapping"]["selected_sessions"] = [
-        "2025-01-01", "2025-01-20"
-    ]
-    inputs[1]["results"]["AAPL"]["horizons"]["5"]["all_periods"]["non_overlapping"]["samples"] = 2
+    # Full-period results legitimately use the entire history.
     result = reconcile_evidence_lineage(*inputs)
-    audit = result["results"]["AAPL"]["horizons"]["5"]["all_periods"]["baseline"]
+    full = result["results"]["AAPL"]["horizons"]["5"]["all_periods"]["baseline"]
+    assert full["within_expected_window"] is True
+
+    # The reserved-test subset must remain within the final chronological 20%.
+    inputs[1]["results"]["AAPL"]["horizons"]["5"]["reserved_test"]["non_overlapping"]["selected_sessions"] = [
+        "2025-01-01"
+    ]
+    inputs[1]["results"]["AAPL"]["horizons"]["5"]["reserved_test"]["non_overlapping"]["samples"] = 1
+    result = reconcile_evidence_lineage(*inputs)
+    audit = result["results"]["AAPL"]["horizons"]["5"]["reserved_test"]["baseline"]
     assert audit["within_expected_window"] is False
     assert audit["passed"] is False
 
