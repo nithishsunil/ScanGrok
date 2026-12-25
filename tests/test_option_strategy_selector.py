@@ -200,3 +200,45 @@ def test_debit_spread_can_use_lower_delta_short_leg():
     assert result.selected_spread.short_leg.strike == Decimal(210)
     assert result.selected_spread.short_leg.greeks.delta == Decimal("0.20")
     assert result.selected_spread.reward_risk_ratio >= Decimal("1.5")
+
+
+def test_selector_rejects_spread_above_configured_per_trade_risk():
+    result = evaluate_setup_chain(
+        make_setup(direction=Direction.BEARISH),
+        make_chain("PUT"),
+        max_risk_per_trade=Decimal("300"),
+    )
+    assert result.selected_spread is None
+    assert "configured $300 per-trade risk limit" in result.reason
+
+
+def test_scanner_integration_reads_per_trade_risk_from_brokerage_settings():
+    provider = FakeProvider(make_chain("PUT"))
+    batch = ScanBatch(
+        results=(make_setup(direction=Direction.BEARISH),),
+        errors={},
+        tickers_submitted=1,
+        tickers_scanned=1,
+    )
+    result = evaluate_scan_options(
+        batch,
+        provider,
+        as_of_date=date(2026, 12, 22),
+        settings={
+            "options": {
+                "min_reward_risk_ratio": 1.5,
+                "eligibility": {
+                    "min_open_interest": 100,
+                    "min_volume": 10,
+                    "max_bid_ask_spread_pct": 0.15,
+                    "min_abs_delta": 0.30,
+                    "max_abs_delta": 0.70,
+                },
+                "provider": {"enabled": True, "instrument_type": "EQUITY"},
+            },
+            "brokerage": {"risk_limits": {"max_risk_per_trade": 300}},
+        },
+    )
+    assert len(result.results) == 1
+    assert result.results[0].selected_spread is None
+    assert "configured $300 per-trade risk limit" in result.results[0].reason
