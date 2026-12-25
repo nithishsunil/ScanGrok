@@ -71,7 +71,7 @@ def test_setup_report_key_is_stable():
 
 def test_json_csv_and_html_renderers_are_safe():
     report = build_scan_report(_batch(_setup()))
-    assert '"report_version": "16.8"' in render_json(report)
+    assert '"report_version": "16.11"' in render_json(report)
     csv_text = render_csv(report)
     assert "AAPL,SHORT_TERM,5m,BULLISH,QUALIFIED" in csv_text
     html_text = render_html(report)
