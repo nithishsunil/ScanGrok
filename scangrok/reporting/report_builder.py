@@ -383,14 +383,30 @@ def render_html(report: Mapping[str, Any]) -> str:
         "RVol", "Liquidity", "AI", "Options R/R", "Reason",
     )
     body = []
+    setups_by_id = {item.get("id"): item for item in report.get("setups", [])}
     for row in rows:
+        source = setups_by_id.get(
+            f'{row["ticker"]}_{row["style"]}_{row["direction"]}', {}
+        )
+        ai_value = row["ai_score"]
+        if source.get("ai_assessment") is None:
+            ai_display = "Not run"
+        else:
+            ai_display = "No score" if ai_value is None else ai_value
+        if source.get("options") is None:
+            options_display = "Not evaluated"
+        else:
+            options_display = (
+                "No R/R" if row["reward_risk_ratio"] is None
+                else row["reward_risk_ratio"]
+            )
         values = (
             row["ticker"], row["style"], row["direction"], row["status"],
             row["eligibility"], row["directional_conflict"],
             row["quant_score"], row["quant_classification"],
             row["quant_relative_strength"], row["quant_setup_quality"],
             row["quant_trend_strength"], row["quant_relative_volume"],
-            row["quant_liquidity"], row["ai_score"], row["reward_risk_ratio"],
+            row["quant_liquidity"], ai_display, options_display,
             row["technical_reason"],
         )
         body.append("<tr>" + "".join(
@@ -398,6 +414,52 @@ def render_html(report: Mapping[str, Any]) -> str:
             for value in values
         ) + "</tr>")
     heading_html = "".join(f"<th>{html.escape(value)}</th>" for value in headings)
+
+    ranking_sections = []
+    ranking_labels = (
+        ("actionable", "Actionable candidates"),
+        ("watchlist", "Watchlist candidates"),
+        ("research", "Research rankings (not actionable)"),
+    )
+    for ranking_key, ranking_title in ranking_labels:
+        ranking = report.get("rankings", {}).get(ranking_key, {})
+        ranking_rows = []
+        for direction in ("bullish", "bearish"):
+            for candidate in ranking.get(direction, []):
+                ranking_rows.append((
+                    candidate.get("ticker"), candidate.get("style"),
+                    direction.upper(), candidate.get("score"),
+                    candidate.get("classification"), candidate.get("eligibility"),
+                    candidate.get("directional_conflict"),
+                ))
+        ranking_rows.sort(
+            key=lambda values: (
+                -float(values[3]) if values[3] is not None else float("inf"),
+                str(values[0]), str(values[1]), str(values[2]),
+            )
+        )
+        ranking_body = "".join(
+            "<tr>" + "".join(
+                f"<td>{html.escape('' if value is None else str(value))}</td>"
+                for value in values
+            ) + "</tr>"
+            for values in ranking_rows
+        )
+        ranking_head = "".join(
+            f"<th>{html.escape(label)}</th>"
+            for label in (
+                "Ticker", "Style", "Direction", "Quant score",
+                "Quant class", "Eligibility", "Conflict",
+            )
+        )
+        ranking_sections.append(
+            f"<h2>{html.escape(ranking_title)}</h2>"
+            + (
+                f"<table><thead><tr>{ranking_head}</tr></thead><tbody>{ranking_body}</tbody></table>"
+                if ranking_body else "<p>No candidates.</p>"
+            )
+        )
+    ranking_html = "".join(ranking_sections)
     return (
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
         "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
@@ -418,8 +480,10 @@ def render_html(report: Mapping[str, Any]) -> str:
         f" · Direction conflicts: {html.escape(str(summary.get('directional_conflicts', 0)))}</p>"
         "<p>Actionable candidates require technical QUALIFIED plus Quant QUALIFIED or HIGH_QUALITY. "
         "Quant scores are analytical filters, not probabilities of profit.</p>"
-        "<p>AI score is advisory and is not a probability of profit.</p>"
+        "<p>AI score is advisory and is not a probability of profit. "
+        "Not run / Not evaluated means no AI assessment or options analysis was supplied for that setup.</p>"
         f"<table><thead><tr>{heading_html}</tr></thead><tbody>{''.join(body)}</tbody></table>"
+        f"{ranking_html}"
         "</body></html>\n"
     )
 
