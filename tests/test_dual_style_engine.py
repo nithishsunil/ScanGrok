@@ -198,3 +198,58 @@ def test_invalid_prices_are_rejected():
     with pytest.raises(ValueError):
         scan_ticker("TEST", datasets)
 
+
+
+@pytest.mark.parametrize(
+    ("rsi_value", "direction", "k_values", "d_values", "cross_column"),
+    [
+        (40.0, Direction.BULLISH, [30.0, 35.0, 34.0], [32.0, 33.0, 36.0], "BULLISH_CROSS"),
+        (60.0, Direction.BEARISH, [70.0, 65.0, 66.0], [68.0, 67.0, 64.0], "BEARISH_CROSS"),
+    ],
+)
+def test_recent_kdj_cross_must_remain_aligned(
+    monkeypatch,
+    rsi_value,
+    direction,
+    k_values,
+    d_values,
+    cross_column,
+):
+    import scangrok.scanner.dual_style_engine as engine
+
+    prices = np.linspace(100, 110, 40)
+    datasets = make_datasets(prices, prices)
+    index = datasets[TradeStyle.SHORT_TERM].index
+
+    def fake_rsi(close, period):
+        return pd.Series(rsi_value, index=close.index)
+
+    def fake_kdj(high, low, close, period, k_smoothing, d_smoothing):
+        kdj = pd.DataFrame(
+            {
+                "K": np.linspace(k_values[0], k_values[-1], len(close)),
+                "D": np.linspace(d_values[0], d_values[-1], len(close)),
+                "J": np.linspace(k_values[0], k_values[-1], len(close)),
+                "BULLISH_CROSS": False,
+                "BEARISH_CROSS": False,
+            },
+            index=close.index,
+        )
+        kdj.loc[index[-2], cross_column] = True
+        kdj.loc[index[-1], "K"] = k_values[-1]
+        kdj.loc[index[-1], "D"] = d_values[-1]
+        return kdj
+
+    monkeypatch.setattr(engine, "calculate_rsi", fake_rsi)
+    monkeypatch.setattr(engine, "calculate_kdj", fake_kdj)
+
+    results = scan_ticker("TEST", datasets)
+    directional = [
+        result for result in results
+        if result.direction == direction
+    ]
+
+    assert len(directional) == 2
+    assert all(result.status == SetupStatus.WATCHLIST for result in directional)
+    assert all(result.crossover_recent is False for result in directional)
+    assert all("crossover has reversed" in result.reason for result in directional)
