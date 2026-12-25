@@ -243,3 +243,32 @@ The analyzer rejects an older V16.12/V16.13 source report that lacks the new
 SPY-return and trend fields. This prevents silently reporting empty benchmark
 comparisons. All outputs remain descriptive and research-only: no model or
 threshold fitting, no signal changes, no options backtest, and no orders.
+
+
+## Signal stability and evidence qualification (V16.17)
+
+V16.17 summarizes the distribution of V16.16 non-overlapping results across
+all chronological starting-signal seeds and applies explicit minimum-sample
+evidence screens. It reports p10/p25/median/p75/p90 for sample count, hit rate,
+directional return, and SPY-relative excess. Full-period and reserved-test
+results are qualified separately. Small samples are marked
+`INSUFFICIENT_EVIDENCE`; sign changes or ranges crossing zero are marked
+`SELECTION_SENSITIVE`; zero-crossing bootstrap intervals are flagged as
+`WIDE_UNCERTAINTY`. Only consistent positive evidence can pass the
+promotion-qualified status; consistent negative evidence is not promoted.
+No best-performing seed is selected.
+
+Run after generating the V16.16 report:
+
+```powershell
+python scripts/analyze_signal_stability.py
+```
+
+Input: `output/regime-validation/selection-sensitivity.json`  
+Output: `output/regime-validation/signal-stability.json`
+
+Defaults are 20 samples for full-period evidence and 10 for the reserved test;
+these are explicit evidence-screen settings, not fitted or statistically
+optimized thresholds. Seed runs overlap and their percentiles are descriptive,
+not independent replications. This remains research-only: no AI final filter,
+model/threshold fitting, signal changes, options P&L, or orders.
