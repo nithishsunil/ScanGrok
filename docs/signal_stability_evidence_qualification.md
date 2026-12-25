@@ -32,9 +32,13 @@ window is marked `INSUFFICIENT_EVIDENCE` when either its baseline non-overlap
 sample count or median seed-run sample count is below the applicable floor.
 A window is marked `SELECTION_SENSITIVE` when a primary return/excess result
 changes sign or its seed-run range crosses zero. Positive/negative
-qualification requires sufficient samples, no sign instability, and matching
-non-zero signs for baseline directional return and benchmark-relative excess.
-Other combinations remain mixed or incomplete.
+evidence classification requires sufficient samples, no sign instability,
+and matching non-zero signs for baseline directional return and
+benchmark-relative excess. If the baseline 95% bootstrap interval or at least
+half of available seed-run intervals include zero, the result is marked
+`WIDE_UNCERTAINTY`. Only `CONSISTENT_POSITIVE` is promotion-qualified;
+`CONSISTENT_NEGATIVE` is qualified negative evidence, not a candidate for
+promotion. Other combinations remain mixed or incomplete.
 
 ## Interpretation and boundaries
 
