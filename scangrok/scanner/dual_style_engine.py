@@ -73,6 +73,7 @@ class SetupResult:
     reason: str
     bars: int
     price_plan: Mapping[str, object] | None = None
+    strategy_policy: Mapping[str, object] | None = None
 
 
 DEFAULT_PROFILES = {

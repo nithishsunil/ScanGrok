@@ -102,3 +102,12 @@ ai:
   generation:
     temperature: 0.2
     max_output_tokens: 1200
+
+# Deterministic strategy permissions use SPY and each ticker's completed daily candles.
+strategy_policy:
+  enabled: true
+  min_bars: 55
+  trend_return_pct: 0.04
+  trend_spread_pct: 0.015
+  range_return_pct: 0.02
+  range_spread_pct: 0.01

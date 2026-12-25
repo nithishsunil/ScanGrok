@@ -206,6 +206,7 @@ def build_scan_report(
             "ai_assessment": _json_value(ai) if ai is not None else None,
             "options": _option_summary(option),
             "price_plan": _json_value(setup.price_plan) if setup.price_plan else None,
+            "strategy_policy": _json_value(setup.strategy_policy) if setup.strategy_policy else None,
         })
 
     timestamp = generated_at or datetime.now(UTC)
@@ -308,6 +309,7 @@ def _build_trade_plan(setups: Sequence[Mapping[str, Any]]) -> list[dict[str, Any
         quant = item.get("quantitative") or {}
         ai = item.get("ai_assessment") or {}
         options = item.get("options") or {}
+        policy = item.get("strategy_policy") or {}
         spread = options.get("selected_spread") or {}
         long_leg = spread.get("long_leg") or {}
         short_leg = spread.get("short_leg") or {}
@@ -318,6 +320,8 @@ def _build_trade_plan(setups: Sequence[Mapping[str, Any]]) -> list[dict[str, Any
             status = "REJECTED_BY_QUANT"
         elif eligibility != "ACTIONABLE_CANDIDATE":
             status = "PENDING_QUANT"
+        elif policy.get("status") not in {"APPROVED_DIRECTIONAL", "APPROVED_NEUTRAL"}:
+            status = policy.get("status") or "PENDING_MARKET_REGIME"
         elif not price:
             status = "PENDING_PRICE_LEVELS"
         elif not spread:
@@ -355,7 +359,17 @@ def _build_trade_plan(setups: Sequence[Mapping[str, Any]]) -> list[dict[str, Any
             "short_strike": short_leg.get("strike"), "net_debit": spread.get("net_debit"),
             "max_loss": spread.get("max_loss"), "max_profit": spread.get("max_profit"),
             "reward_risk_ratio": spread.get("reward_risk_ratio"),
-            "options_reason": options.get("reason"), "status": status,
+            "options_reason": options.get("reason"),
+            "spy_regime": (policy.get("spy_regime") or {}).get("regime"),
+            "spy_regime_reason": (policy.get("spy_regime") or {}).get("reason"),
+            "stock_regime": (policy.get("stock_regime") or {}).get("regime"),
+            "stock_regime_reason": (policy.get("stock_regime") or {}).get("reason"),
+            "combined_regime": policy.get("combined_regime"),
+            "allowed_strategies": policy.get("allowed_strategies") or [],
+            "blocked_strategies": policy.get("blocked_strategies") or [],
+            "strategy_policy_reason": policy.get("reason"),
+            "strategy_policy_status": policy.get("status") or "PENDING_MARKET_REGIME",
+            "status": status,
         })
     return plans
 
@@ -515,7 +529,9 @@ def render_html(report: Mapping[str, Any]) -> str:
         "AI confidence", "Technical reason", "Quant reason", "AI reason",
         "Underlying ref", "Entry trigger", "Stop loss", "Target", "Support",
         "Resistance", "Strategy", "Expiration", "Long contract", "Short contract",
-        "Max risk", "Max profit", "R/R", "Status",
+        "Max risk", "Max profit", "R/R", "SPY regime", "Stock regime",
+        "Combined regime", "Allowed strategies", "Blocked strategies",
+        "Policy status", "Policy reason", "Status",
     )
     trade_plan_head = "".join(f"<th>{html.escape(label)}</th>" for label in trade_plan_headings)
     trade_plan_html = (

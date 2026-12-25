@@ -43,7 +43,7 @@ def run_scan(
     Quant scoring is an independent enrichment. Missing inputs never change
     technical qualification and remain explicitly unscored.
     """
-    load_settings(settings_path=settings_path, env_path=env_path)
+    settings = load_settings(settings_path=settings_path, env_path=env_path)
     warnings: list[str] = []
     universe_origin = "explicit_tickers"
     universe_stale = False
@@ -78,7 +78,27 @@ def run_scan(
 
     provider = ohlc_provider or YahooOHLCProvider()
     watchlist, data_errors = provider.fetch_watchlist(selected_tickers)
-    batch = scan_watchlist(watchlist)
+
+    benchmark_frames = None
+    benchmark_error = None
+    spy_daily_data = None
+    try:
+        benchmark_data = provider.fetch_ticker("SPY")
+        spy_daily_data = benchmark_data["swing"]
+        benchmark_frames = {
+            TradeStyle.SHORT_TERM: benchmark_data["short_term"],
+            TradeStyle.SWING: benchmark_data["swing"],
+        }
+    except Exception as exc:  # noqa: BLE001 - fail-closed regime policy and RS
+        benchmark_error = f"{type(exc).__name__}: {exc}"
+        warnings.append(f"SPY benchmark unavailable; strategy policy and relative strength fail closed: {benchmark_error}")
+
+    strategy_settings = settings.get("strategy_policy", {})
+    batch = scan_watchlist(
+        watchlist,
+        spy_daily_data=spy_daily_data,
+        strategy_policy_settings=strategy_settings,
+    )
     combined_errors = dict(data_errors)
     combined_errors.update(batch.errors)
     batch = ScanBatch(
@@ -87,18 +107,6 @@ def run_scan(
         tickers_submitted=len(selected_tickers),
         tickers_scanned=len(watchlist) - len(batch.errors),
     )
-
-    benchmark_frames = None
-    benchmark_error = None
-    try:
-        benchmark_data = provider.fetch_ticker("SPY")
-        benchmark_frames = {
-            TradeStyle.SHORT_TERM: benchmark_data["short_term"],
-            TradeStyle.SWING: benchmark_data["swing"],
-        }
-    except Exception as exc:  # noqa: BLE001 - benchmark failure only disables RS
-        benchmark_error = f"{type(exc).__name__}: {exc}"
-        warnings.append(f"Quant benchmark unavailable; relative strength unscored: {benchmark_error}")
 
     quant_scores = score_scan_setups(
         batch.results,

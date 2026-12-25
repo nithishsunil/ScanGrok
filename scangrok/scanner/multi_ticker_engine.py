@@ -15,6 +15,7 @@ from scangrok.options.strategy_selector import (
     QualifiedOptionsBatch,
     evaluate_qualified_setups,
 )
+from scangrok.scanner.strategy_policy import evaluate_strategy_policy
 from scangrok.scanner.dual_style_engine import (
     Direction,
     SetupResult,
@@ -92,6 +93,9 @@ def _result_sort_key(result: SetupResult) -> tuple:
 
 def scan_watchlist(
     watchlist: Mapping[str, Mapping[TradeStyle, pd.DataFrame]],
+    *,
+    spy_daily_data: pd.DataFrame | None = None,
+    strategy_policy_settings: Mapping[str, object] | None = None,
 ) -> ScanBatch:
     """Scan all supplied tickers using both trading styles.
 
@@ -128,6 +132,18 @@ def scan_watchlist(
                 ticker=ticker,
                 datasets=datasets,
             )
+            policy_settings = strategy_policy_settings or {}
+            stock_daily = datasets.get(TradeStyle.SWING)
+            ticker_results = [
+                __import__("dataclasses").replace(
+                    result,
+                    strategy_policy=evaluate_strategy_policy(
+                        spy_daily_data, stock_daily, result.direction.value,
+                        settings=policy_settings,
+                    ),
+                )
+                for result in ticker_results
+            ]
             results.extend(ticker_results)
 
         except (ValueError, TypeError, KeyError) as exc:
@@ -197,8 +213,14 @@ def evaluate_scan_options(
         instrument_type = "EQUITY"
     if max_risk_per_trade is None:
         raise ValueError("brokerage.risk_limits.max_risk_per_trade is required in settings.")
+    regime_approved = tuple(
+        setup for setup in batch.qualified
+        if (setup.strategy_policy or {}).get("status") in {
+            "APPROVED_DIRECTIONAL", "APPROVED_NEUTRAL"
+        }
+    )
     return evaluate_qualified_setups(
-        batch.qualified,
+        regime_approved,
         provider,
         config=config,
         min_reward_risk_ratio=min_reward_risk_ratio,
