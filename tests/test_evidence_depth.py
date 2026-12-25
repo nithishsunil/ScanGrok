@@ -168,3 +168,24 @@ def test_v1618_rejects_non_positive_regime_sample_floors():
             walk, selection, stability,
             minimum_regime_samples_full_period=0,
         )
+
+
+
+def test_v1618_keeps_regimes_seen_only_in_later_seed_runs():
+    walk, selection, stability = make_inputs()
+    window = selection["results"]["AAPL"]["horizons"]["5"]["all_periods"]
+    window["non_overlapping"]["selected_sessions"] = [
+        row["session"] for row in walk["results"]["AAPL"]["observations"][:6]
+    ]
+    window["selection_sensitivity"]["runs"][1]["non_overlapping"][
+        "selected_sessions"
+    ] = [
+        row["session"] for row in walk["results"]["AAPL"]["observations"]
+    ]
+    result = analyze_evidence_depth(walk, selection, stability)
+    regimes = result["results"]["AAPL"]["horizons"]["5"]["all_periods"][
+        "regime_analysis"
+    ]["stock_trend_regime"]["regimes"]
+    assert "DOWNTREND" in regimes
+    assert regimes["DOWNTREND"]["baseline"]["samples"] == 0
+    assert regimes["DOWNTREND"]["status"] == "INSUFFICIENT_REGIME_DEPTH"
