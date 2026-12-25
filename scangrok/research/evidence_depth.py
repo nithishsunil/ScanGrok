@@ -166,7 +166,13 @@ def _regime_robustness(
     minimum_regime_samples: int,
 ) -> dict[str, Any]:
     result: dict[str, Any] = {}
-    for regime, metrics in baseline.items():
+    for regime in sorted(set(baseline) | set(seed_distributions)):
+        metrics = baseline.get(regime, {
+            "samples": 0,
+            "hit_rate_pct": None,
+            "mean_signed_return_pct": None,
+            "mean_directionally_signed_excess_pct": None,
+        })
         seed_metrics = seed_distributions.get(regime, {})
         sample_median = seed_metrics.get("samples", {}).get("median")
         baseline_samples = int(metrics.get("samples") or 0)
