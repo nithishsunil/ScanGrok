@@ -109,6 +109,9 @@ def validate_regime_walk_forward(
         spy_history = spy.loc[spy.index <= session]
         stock_history = stock.loc[stock.index <= session]
         vix_history = vix.loc[vix.index <= session] if vix is not None else None
+        # The policy's direction argument describes the requested trade side.
+        # Start with a neutral probe, then re-evaluate using the classified stock
+        # direction so the returned allowed/blocked strategy lists are consistent.
         policy = evaluate_strategy_policy(
             spy_history,
             stock_history,
@@ -116,12 +119,30 @@ def validate_regime_walk_forward(
             settings=policy_settings,
             vix_daily=vix_history,
         )
+        stock_regime = str(policy["stock_regime"]["regime"])
+        if stock_regime == "BEARISH":
+            policy = evaluate_strategy_policy(
+                spy_history,
+                stock_history,
+                "BEARISH",
+                settings=policy_settings,
+                vix_daily=vix_history,
+            )
         status = str(policy["status"])
         status_counts[status] += 1
         stock_regime = str(policy["stock_regime"]["regime"])
         directional = status == "APPROVED_DIRECTIONAL" and stock_regime in {
             "BULLISH", "BEARISH"
         }
+        momentum_lookback_return = _percentage_change(
+            float(stock.loc[common_dates[position - 20], "close"]),
+            float(stock.loc[session, "close"]),
+        )
+        momentum_baseline_direction = (
+            "BULLISH" if momentum_lookback_return > 0
+            else "BEARISH" if momentum_lookback_return < 0
+            else None
+        )
         neutral = policy["combined_regime"] == "SPY_RANGE__STOCK_RANGE"
         record: dict[str, Any] = {
             "session": session.date().isoformat(),
@@ -131,6 +152,8 @@ def validate_regime_walk_forward(
             "vix_regime": str(policy["market_volatility"]["regime"]),
             "vix_status": str(policy["market_volatility"]["status"]),
             "directional_signal": directional,
+            "directional_signal_direction": stock_regime if directional else None,
+            "momentum_baseline_direction": momentum_baseline_direction,
             "range_signal": neutral,
             "outcomes": {},
         }
@@ -148,6 +171,14 @@ def validate_regime_walk_forward(
                 outcome.update({
                     "directional_hit": signed_return > 0,
                     "directionally_signed_return_pct": signed_return,
+                })
+            if momentum_baseline_direction is not None:
+                baseline_signed_return = future_return * (
+                    1.0 if momentum_baseline_direction == "BULLISH" else -1.0
+                )
+                outcome.update({
+                    "momentum_baseline_hit": baseline_signed_return > 0,
+                    "momentum_baseline_signed_return_pct": baseline_signed_return,
                 })
             if neutral:
                 outcome["range_contained"] = (
@@ -181,8 +212,46 @@ def validate_regime_walk_forward(
         ]
         directional_count = len(directional_outcomes)
         range_count = len(range_outcomes)
+        momentum_outcomes = [
+            row["outcomes"][str(horizon)]
+            for row in records
+            if row["momentum_baseline_direction"] is not None
+        ]
+        directional_by_regime = {}
+        for regime in ("BULLISH", "BEARISH"):
+            regime_outcomes = [
+                row["outcomes"][str(horizon)]
+                for row in records
+                if row["directional_signal_direction"] == regime
+            ]
+            directional_by_regime[regime] = {
+                "samples": len(regime_outcomes),
+                "hit_rate_pct": (
+                    float(np.mean([item["directional_hit"] for item in regime_outcomes]) * 100)
+                    if regime_outcomes else None
+                ),
+                "mean_directionally_signed_return_pct": (
+                    float(np.mean([
+                        item["directionally_signed_return_pct"]
+                        for item in regime_outcomes
+                    ])) if regime_outcomes else None
+                ),
+            }
         horizon_summary[str(horizon)] = {
             "directional_samples": directional_count,
+            "directional_by_stock_regime": directional_by_regime,
+            "momentum_baseline_samples": len(momentum_outcomes),
+            "momentum_baseline_hit_rate_pct": (
+                float(np.mean([
+                    item["momentum_baseline_hit"] for item in momentum_outcomes
+                ]) * 100) if momentum_outcomes else None
+            ),
+            "momentum_baseline_mean_signed_return_pct": (
+                float(np.mean([
+                    item["momentum_baseline_signed_return_pct"]
+                    for item in momentum_outcomes
+                ])) if momentum_outcomes else None
+            ),
             "directional_hit_rate_pct": (
                 float(np.mean([item["directional_hit"] for item in directional_outcomes]) * 100)
                 if directional_count else None
@@ -226,6 +295,26 @@ def validate_regime_walk_forward(
         "first_decision_date": records[0]["session"] if records else None,
         "last_decision_date": records[-1]["session"] if records else None,
         "status_counts": dict(sorted(status_counts.items())),
+        "signal_diagnostics": {
+            "spy_regime_counts": dict(sorted(Counter(
+                row["spy_regime"] for row in records
+            ).items())),
+            "stock_regime_counts": dict(sorted(Counter(
+                row["stock_regime"] for row in records
+            ).items())),
+            "vix_regime_counts": dict(sorted(Counter(
+                row["vix_regime"] for row in records
+            ).items())),
+            "directional_signal_counts_by_side": {
+                side: sum(
+                    row["directional_signal_direction"] == side for row in records
+                )
+                for side in ("BULLISH", "BEARISH")
+            },
+            "neutral_range_signal_samples": sum(
+                row["range_signal"] for row in records
+            ),
+        },
         "horizons": horizon_summary,
         "vix_forward_realized_volatility": vix_summary,
         "observations": records,

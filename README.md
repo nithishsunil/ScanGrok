@@ -160,3 +160,24 @@ The JSON output is written to `output/regime-validation/regime-walk-forward.json
 Use the per-horizon sample counts before interpreting hit rates; low sample
 counts are not meaningful. The command downloads public Yahoo daily history
 and is research-only.
+
+
+
+## Regime validation diagnostics (V16.12)
+
+V16.12 extends the research-only chronological evaluator with a simple
+20-session price-momentum baseline, bullish/bearish signal breakdowns, and
+regime-frequency diagnostics. These comparisons help distinguish whether the
+current policy adds information beyond a basic momentum rule and whether
+results are concentrated in one signal direction.
+
+The evaluator also passes the classified stock direction into the policy
+evaluation so the allowed/blocked strategy diagnostics match bullish versus
+bearish signals. It does not fit thresholds, optimize parameters, approve new
+option structures, or place orders. A negative signed return or weak hit rate
+is a diagnostic finding, not a trading recommendation.
+
+Interpret the baseline and policy results using matching dates and sample
+counts. This remains an underlying-stock regime study, not an options P&L
+backtest; it excludes option fills, bid/ask spreads, slippage, fees, and
+portfolio-level risk.

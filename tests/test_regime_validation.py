@@ -47,3 +47,40 @@ def test_walk_forward_rejects_non_datetime_index():
     frame.index = range(len(frame))
     with pytest.raises((TypeError, ValueError)):
         validate_regime_walk_forward(frame, market_frame(), horizons=(5,))
+
+
+
+def test_walk_forward_reports_momentum_baseline_and_regime_splits():
+    spy = market_frame(trend=0.003)
+    stock = market_frame(trend=0.003)
+    vix = market_frame(trend=0.0)
+    vix["close"] = 18.0
+    vix["high"] = 18.1
+    vix["low"] = 17.9
+
+    result = validate_regime_walk_forward(
+        spy, stock, vix_daily=vix, horizons=(5,), min_history_sessions=55
+    )
+
+    summary = result["horizons"]["5"]
+    assert summary["momentum_baseline_samples"] == result["decision_samples"]
+    assert summary["momentum_baseline_hit_rate_pct"] == 100.0
+    assert summary["directional_by_stock_regime"]["BULLISH"]["samples"] > 0
+    assert result["signal_diagnostics"]["directional_signal_counts_by_side"]["BULLISH"] > 0
+
+
+def test_walk_forward_tracks_bearish_direction_separately():
+    spy = market_frame(trend=-0.003)
+    stock = market_frame(trend=-0.003)
+    vix = market_frame(trend=0.0)
+    vix["close"] = 18.0
+    vix["high"] = 18.1
+    vix["low"] = 17.9
+
+    result = validate_regime_walk_forward(
+        spy, stock, vix_daily=vix, horizons=(5,), min_history_sessions=55
+    )
+
+    assert result["signal_diagnostics"]["directional_signal_counts_by_side"]["BEARISH"] > 0
+    assert result["horizons"]["5"]["directional_by_stock_regime"]["BEARISH"]["samples"] > 0
+    assert result["horizons"]["5"]["directional_by_stock_regime"]["BEARISH"]["hit_rate_pct"] == 100.0
