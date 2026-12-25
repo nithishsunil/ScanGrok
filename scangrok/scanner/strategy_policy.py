@@ -20,6 +20,9 @@ def classify_market_regime(
     range_return_pct: float = 0.02,
     range_spread_pct: float = 0.01,
     last_bar_incomplete: bool = True,
+    adx_period: int = 14,
+    adx_strong_trend_min: float = 25.0,
+    adx_weak_trend_max: float = 20.0,
 ) -> dict[str, Any]:
     """Classify completed daily OHLC closes as BULLISH, BEARISH, RANGE, MIXED or UNKNOWN."""
     if data is None or not isinstance(data, pd.DataFrame) or "close" not in data:
@@ -35,14 +38,14 @@ def classify_market_regime(
     if not np.isfinite(values).all() or np.any(values <= 0):
         return {"regime": "UNKNOWN", "reason": "Daily close history contains invalid values."}
     last = float(values[-1])
-    adx = calculate_adx(source.loc[closes.index], period=int(config.get("adx_period", 14))) if {"high", "low"}.issubset(source.columns) else None
+    adx = calculate_adx(source.loc[closes.index], period=adx_period) if {"high", "low"}.issubset(source.columns) else None
     sma20 = float(np.mean(values[-20:]))
     sma50 = float(np.mean(values[-50:]))
     return20 = last / float(values[-21]) - 1.0
     spread = sma20 / sma50 - 1.0
     if return20 >= trend_return_pct and spread >= trend_spread_pct and last > sma20 > sma50:
         regime = "BULLISH"
-        if adx is None or adx < float(config.get("adx_strong_trend_min", 25.0)):
+        if adx is None or adx < adx_strong_trend_min:
             regime = "MIXED"
         reason = "Positive 20-session return, bullish SMA20/SMA50 alignment and price above both averages."
     elif return20 <= -trend_return_pct and spread <= -trend_spread_pct and last < sma20 < sma50:
@@ -67,8 +70,8 @@ def classify_market_regime(
         "bars_used": len(values),
         "adx_14": adx,
         "adx_strength": (
-            "STRONG" if adx is not None and adx >= float(config.get("adx_strong_trend_min", 25.0))
-            else "WEAK" if adx is not None and adx < float(config.get("adx_weak_trend_max", 20.0))
+            "STRONG" if adx is not None and adx >= adx_strong_trend_min
+            else "WEAK" if adx is not None and adx < adx_weak_trend_max
             else "TRANSITION" if adx is not None
             else "UNAVAILABLE"
         ),
@@ -96,6 +99,10 @@ def evaluate_strategy_policy(
             "pending_engine_strategies": [], "reason": "Strategy policy is disabled; no options strategy is approved.",
             "direction": direction, "policy_version": "1.0",
         }
+    adx_config = config.get("adx", {})
+    vix_config = config.get("vix", {})
+    adx_config = adx_config if isinstance(adx_config, Mapping) else {}
+    vix_config = vix_config if isinstance(vix_config, Mapping) else {}
     thresholds = {
         "min_bars": int(config.get("min_bars", 55)),
         "trend_return_pct": float(config.get("trend_return_pct", 0.04)),
@@ -103,16 +110,19 @@ def evaluate_strategy_policy(
         "range_return_pct": float(config.get("range_return_pct", 0.02)),
         "range_spread_pct": float(config.get("range_spread_pct", 0.01)),
         "last_bar_incomplete": bool(config.get("last_bar_incomplete", True)),
+        "adx_period": int(adx_config.get("period", 14)),
+        "adx_strong_trend_min": float(adx_config.get("strong_trend_min", 25.0)),
+        "adx_weak_trend_max": float(adx_config.get("weak_trend_max", 20.0)),
     }
     spy = classify_market_regime(spy_daily, **thresholds)
     stock = classify_market_regime(stock_daily, **thresholds)
     vix = classify_vix_regime(
         vix_daily,
-        high_level=float(config.get("vix_high_level", 25.0)),
-        extreme_level=float(config.get("vix_extreme_level", 35.0)),
-        daily_spike_pct=float(config.get("vix_daily_spike_pct", 10.0)),
-        five_day_spike_pct=float(config.get("vix_five_day_spike_pct", 20.0)),
-        last_bar_incomplete=bool(config.get("vix_last_bar_incomplete", False)),
+        high_level=float(vix_config.get("high_level", 25.0)),
+        extreme_level=float(vix_config.get("extreme_level", 35.0)),
+        daily_spike_pct=float(vix_config.get("daily_spike_pct", 10.0)),
+        five_day_spike_pct=float(vix_config.get("five_day_spike_pct", 20.0)),
+        last_bar_incomplete=bool(vix_config.get("last_bar_incomplete", True)),
     )
     spy_regime, stock_regime = spy["regime"], stock["regime"]
     allowed: list[str] = []
@@ -185,6 +195,8 @@ def evaluate_strategy_policy(
         reasons.append(str(vix.get("reason")))
     if vix.get("status") != "AVAILABLE":
         reasons.append("VIX context is unavailable; all premium-selling structures fail closed.")
+        if status == "APPROVED_NEUTRAL":
+            status = "PENDING_VIX_DATA"
     # Public's documented option-chain data includes current IV, not a historical
     # per-underlying IV series; IV Rank therefore remains unavailable until a
     # verified historical-IV feed is implemented.
