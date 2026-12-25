@@ -121,6 +121,11 @@ def test_v1614_benchmark_comparison_uses_all_sessions_and_matched_signal_dates()
         if index % 2:
             row["directional_signal"] = False
             row["directional_signal_direction"] = None
+        else:
+            # Keep 100 signal rows, split evenly across bullish and bearish.
+            row["directional_signal_direction"] = (
+                "BULLISH" if (index // 2) % 2 == 0 else "BEARISH"
+            )
 
     result = analyze_directional_signal_quality(
         rows, horizons=(5, 10), minimum_interpretive_samples=5
