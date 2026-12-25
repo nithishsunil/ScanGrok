@@ -265,3 +265,30 @@ def test_html_splits_technical_qualified_and_quant_rejected_tables_by_style():
     assert "a setup can appear in both views" in html_text
     assert html_text.count("<td>AAPL</td>") >= 2
     assert html_text.count("<td>MSFT</td>") >= 2
+
+
+def test_trade_plan_is_separate_and_exposes_reasons_and_underlying_levels():
+    setup = _setup()
+    setup = SetupResult(**{**setup.__dict__, "price_plan": {
+        "reference_close": 101.0, "entry_trigger": 102.0,
+        "stop_loss": 99.0, "target": 108.0, "support_20_bar": 98.0,
+        "resistance_20_bar": 104.0, "atr": 2.0,
+        "signal_bar_timestamp": "2026-12-24 15:55",
+        "entry_rule": "Break above signal high.", "invalidation_rule": "Break below stop.",
+        "calculation_basis": "Completed candle.",
+    }})
+    report = build_scan_report(_batch(setup), quant_scores={
+        "AAPL_SHORT_TERM_BULLISH": _score(88.0, "HIGH_QUALITY"),
+    })
+    assert len(report["trade_plan"]) == 1
+    plan = report["trade_plan"][0]
+    assert plan["quant_score"] == 88.0
+    assert plan["technical_reason"] == setup.reason
+    assert plan["entry_trigger"] == 102.0
+    assert plan["stop_loss"] == 99.0
+    assert plan["target"] == 108.0
+    assert plan["expiration_date"] is None
+    assert plan["status"] == "PENDING_OPTION_DATA"
+    assert "<h2>TRADE PLAN</h2>" in render_html(report)
+    assert "Underlying ref" in render_html(report)
+    assert "stock_entry_trigger" in render_csv(report)

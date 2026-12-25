@@ -2,7 +2,7 @@
 """Evaluate short-term and swing setups independently."""
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 
 import numpy as np
@@ -10,6 +10,7 @@ import pandas as pd
 
 from scangrok.scanner.kdj_engine import calculate_kdj
 from scangrok.scanner.rsi_engine import calculate_rsi, classify_rsi
+from scangrok.scanner.trade_plan import build_underlying_price_plan
 
 
 class TradeStyle(StrEnum):
@@ -71,6 +72,7 @@ class SetupResult:
     crossover_recent: bool
     reason: str
     bars: int
+    price_plan: Mapping[str, object] | None = None
 
 
 DEFAULT_PROFILES = {
@@ -273,15 +275,12 @@ def scan_ticker(
             continue
 
         for direction in Direction:
-            results.append(
-                _evaluate_direction(
-                    ticker=ticker.upper(),
-                    profile=profile,
-                    direction=direction,
-                    rsi_value=float(latest_rsi),
-                    kdj=kdj,
-                    bars=len(data),
-                )
+            result = _evaluate_direction(
+                ticker=ticker.upper(), profile=profile, direction=direction,
+                rsi_value=float(latest_rsi), kdj=kdj, bars=len(data),
             )
+            results.append(replace(
+                result, price_plan=build_underlying_price_plan(data, direction.value)
+            ))
 
     return results

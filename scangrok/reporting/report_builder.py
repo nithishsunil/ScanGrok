@@ -37,7 +37,7 @@ CSV_FIELDS = (
     "ai_summary", "option_type", "expiration_date", "long_contract",
     "long_strike", "long_ask", "short_contract", "short_strike", "short_bid",
     "net_debit", "max_loss", "max_profit", "reward_risk_ratio",
-    "options_reason",
+    "options_reason", "trade_plan_status", "stock_reference_price", "stock_entry_trigger", "stock_stop_loss", "stock_target", "stock_support", "stock_resistance", "stock_atr", "trade_plan_strategy", "trade_plan_expiration", "trade_plan_max_loss", "trade_plan_max_profit", "trade_plan_risk_reward", "ai_reason",
 )
 
 
@@ -205,6 +205,7 @@ def build_scan_report(
             "quant_diagnostics": _quant_diagnostics(quantitative),
             "ai_assessment": _json_value(ai) if ai is not None else None,
             "options": _option_summary(option),
+            "price_plan": _json_value(setup.price_plan) if setup.price_plan else None,
         })
 
     timestamp = generated_at or datetime.now(UTC)
@@ -276,6 +277,7 @@ def build_scan_report(
             ),
         },
         "setups": setups,
+        "trade_plan": _build_trade_plan(setups),
         "rankings": {
             "actionable": ranked(actionable),
             "watchlist": ranked(watchlist_candidates),
@@ -294,6 +296,73 @@ def build_scan_report(
             "eligibility": "Deterministic Python eligibility and risk rules remain authoritative.",
         },
     }
+
+
+
+def _build_trade_plan(setups: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Build the standalone trade-plan view without inventing missing data."""
+    plans = []
+    for item in setups:
+        technical = item.get("technical") or {}
+        price = item.get("price_plan") or {}
+        quant = item.get("quantitative") or {}
+        ai = item.get("ai_assessment") or {}
+        options = item.get("options") or {}
+        spread = options.get("selected_spread") or {}
+        long_leg = spread.get("long_leg") or {}
+        short_leg = spread.get("short_leg") or {}
+        eligibility = item.get("eligibility")
+        if technical.get("status") != "QUALIFIED":
+            status = "NOT_TECHNICALLY_QUALIFIED"
+        elif eligibility == "REJECTED_BY_QUANT":
+            status = "REJECTED_BY_QUANT"
+        elif eligibility != "ACTIONABLE_CANDIDATE":
+            status = "PENDING_QUANT"
+        elif not price:
+            status = "PENDING_PRICE_LEVELS"
+        elif not spread:
+            status = "PENDING_OPTION_DATA"
+        else:
+            status = "WAITING_FOR_ENTRY"
+        strategy = None
+        if spread:
+            strategy = "BULL_CALL_DEBIT_SPREAD" if technical.get("direction") == "BULLISH" else "BEAR_PUT_DEBIT_SPREAD"
+        ai_reasons = []
+        if ai.get("summary"):
+            ai_reasons.append(ai["summary"])
+        ai_reasons.extend(ai.get("positive_factors") or [])
+        ai_reasons.extend(ai.get("risk_factors") or [])
+        if ai.get("veto"):
+            ai_reasons.append("AI advisory veto: " + str(ai.get("veto_reason") or "Human review requested."))
+        plans.append({
+            "id": item.get("id"), "ticker": technical.get("ticker"),
+            "style": technical.get("style"), "timeframe": technical.get("timeframe"),
+            "direction": technical.get("direction"), "technical_status": technical.get("status"),
+            "eligibility": eligibility, "quant_score": quant.get("score"),
+            "quant_classification": quant.get("classification"),
+            "quant_reason": "; ".join((item.get("quant_diagnostics") or {}).get("reasons") or []),
+            "technical_reason": technical.get("reason"), "ai_score": ai.get("ai_score"),
+            "ai_confidence": ai.get("confidence"), "ai_reason": "; ".join(ai_reasons) if ai_reasons else None,
+            "reference_price": price.get("reference_close"), "entry_trigger": price.get("entry_trigger"),
+            "stop_loss": price.get("stop_loss"), "target": price.get("target"),
+            "support": price.get("support_20_bar"), "resistance": price.get("resistance_20_bar"),
+            "atr": price.get("atr"), "signal_bar_timestamp": price.get("signal_bar_timestamp"),
+            "entry_rule": price.get("entry_rule"), "invalidation_rule": price.get("invalidation_rule"),
+            "calculation_basis": price.get("calculation_basis"),
+            "strategy": strategy, "expiration_date": options.get("expiration_date"),
+            "option_type": spread.get("option_type"), "long_contract": long_leg.get("symbol"),
+            "long_strike": long_leg.get("strike"), "short_contract": short_leg.get("symbol"),
+            "short_strike": short_leg.get("strike"), "net_debit": spread.get("net_debit"),
+            "max_loss": spread.get("max_loss"), "max_profit": spread.get("max_profit"),
+            "reward_risk_ratio": spread.get("reward_risk_ratio"),
+            "options_reason": options.get("reason"), "status": status,
+        })
+    return plans
+
+
+def _trade_plan_for(item: Mapping[str, Any]) -> dict[str, Any]:
+    return next(iter(_build_trade_plan([item])), {})
+
 
 
 def _csv_rows(report: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -355,6 +424,20 @@ def _csv_rows(report: Mapping[str, Any]) -> list[dict[str, Any]]:
             "max_profit": spread.get("max_profit"),
             "reward_risk_ratio": spread.get("reward_risk_ratio") or options.get("best_reward_risk_ratio"),
             "options_reason": options.get("reason"),
+            "trade_plan_status": _trade_plan_for(item).get("status"),
+            "stock_reference_price": (item.get("price_plan") or {}).get("reference_close"),
+            "stock_entry_trigger": (item.get("price_plan") or {}).get("entry_trigger"),
+            "stock_stop_loss": (item.get("price_plan") or {}).get("stop_loss"),
+            "stock_target": (item.get("price_plan") or {}).get("target"),
+            "stock_support": (item.get("price_plan") or {}).get("support_20_bar"),
+            "stock_resistance": (item.get("price_plan") or {}).get("resistance_20_bar"),
+            "stock_atr": (item.get("price_plan") or {}).get("atr"),
+            "trade_plan_strategy": _trade_plan_for(item).get("strategy"),
+            "trade_plan_expiration": options.get("expiration_date"),
+            "trade_plan_max_loss": spread.get("max_loss"),
+            "trade_plan_max_profit": spread.get("max_profit"),
+            "trade_plan_risk_reward": spread.get("reward_risk_ratio"),
+            "ai_reason": ai.get("summary"),
         })
     return rows
 
@@ -414,6 +497,32 @@ def render_html(report: Mapping[str, Any]) -> str:
             for value in values
         ) + "</tr>")
     heading_html = "".join(f"<th>{html.escape(value)}</th>" for value in headings)
+
+    trade_plan_rows = []
+    for plan in report.get("trade_plan", []):
+        values = tuple(plan.get(key) for key in (
+            "ticker", "style", "direction", "quant_score", "quant_classification",
+            "ai_score", "ai_confidence", "technical_reason", "quant_reason", "ai_reason",
+            "reference_price", "entry_trigger", "stop_loss", "target", "support",
+            "resistance", "strategy", "expiration_date", "long_contract", "short_contract",
+            "max_loss", "max_profit", "reward_risk_ratio", "status",
+        ))
+        trade_plan_rows.append("<tr>" + "".join(
+            f"<td>{html.escape('' if value is None else str(value))}</td>" for value in values
+        ) + "</tr>")
+    trade_plan_headings = (
+        "Ticker", "Style", "Direction", "Quant score", "Quant class", "AI score",
+        "AI confidence", "Technical reason", "Quant reason", "AI reason",
+        "Underlying ref", "Entry trigger", "Stop loss", "Target", "Support",
+        "Resistance", "Strategy", "Expiration", "Long contract", "Short contract",
+        "Max risk", "Max profit", "R/R", "Status",
+    )
+    trade_plan_head = "".join(f"<th>{html.escape(label)}</th>" for label in trade_plan_headings)
+    trade_plan_html = (
+        "<h2>TRADE PLAN</h2>"
+        "<p>Entry, stop and target are underlying-price levels from the latest completed candle, ATR and a 2R target. The newest provider candle is excluded conservatively. Option data is separate. Missing enrichment remains unavailable; this is an analytical plan, not an order.</p>"
+        + (f"<table><thead><tr>{trade_plan_head}</tr></thead><tbody>{''.join(trade_plan_rows)}</tbody></table>" if trade_plan_rows else "<p>No trade-plan rows.</p>")
+    )
 
     ranking_sections = []
     ranking_labels = (
@@ -555,6 +664,7 @@ def render_html(report: Mapping[str, Any]) -> str:
         "<p>AI score is advisory and is not a probability of profit. "
         "Not run / Not evaluated means no AI assessment or options analysis was supplied for that setup.</p>"
         f"<table><thead><tr>{heading_html}</tr></thead><tbody>{''.join(body)}</tbody></table>"
+        f"{trade_plan_html}"
         f"{decision_html}"
         f"{ranking_html}"
         "</body></html>\n"
