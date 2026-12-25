@@ -68,10 +68,17 @@ def _summarize(rows: list[dict[str, Any]], horizon: str, bootstrap_samples: int,
 
 
 def _select_non_overlapping(
-    rows: list[dict[str, Any]], horizon: int, start_offset: int = 0
+    rows: list[dict[str, Any]], horizon: int, start_offset: int | None = None
 ) -> tuple[list[dict[str, Any]], int]:
-    """Seed with the eligible signal at offset, then space later signals by horizon."""
-    if start_offset < 0 or start_offset >= max(len(rows), 1):
+    """Seed with an eligible signal, then space later signals by the horizon."""
+    if start_offset is None:
+        start_offset = next(
+            (position for position, row in enumerate(rows) if row.get("directional_signal")),
+            None,
+        )
+        if start_offset is None:
+            return [], 0
+    if start_offset < 0 or start_offset >= len(rows):
         raise ValueError("start_offset must identify a row in the supplied window.")
     if not rows[start_offset].get("directional_signal"):
         raise ValueError("start_offset must identify an eligible signal.")
