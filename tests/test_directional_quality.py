@@ -17,10 +17,16 @@ def observations(count=200):
                 "5": {
                     "directionally_signed_return_pct": signed_return,
                     "directional_hit": signed_return > 0,
+                    "stock_return_pct": signed_return if side == "BULLISH" else -signed_return,
+                    "momentum_baseline_signed_return_pct": signed_return,
                 },
                 "10": {
                     "directionally_signed_return_pct": signed_return * 1.5,
                     "directional_hit": signed_return > 0,
+                    "stock_return_pct": (
+                        signed_return * 1.5 if side == "BULLISH" else -signed_return * 1.5
+                    ),
+                    "momentum_baseline_signed_return_pct": signed_return * 1.5,
                 },
             },
         })
@@ -52,6 +58,8 @@ def test_quality_report_has_purged_chronological_partitions_and_metrics():
     assert horizon["all_periods"]["samples"] == 200
     assert horizon["all_periods"]["hit_rate_pct"] == pytest.approx(66.5)
     assert horizon["all_periods"]["hit_rate_wilson_95pct_ci"] is not None
+    assert horizon["all_periods"]["matched_buy_and_hold"]["samples"] == 200
+    assert horizon["all_periods"]["matched_momentum"]["samples"] == 200
     assert horizon["all_periods_by_side"]["BULLISH"]["samples"] == 100
     assert horizon["all_periods_by_side"]["BEARISH"]["samples"] == 100
     assert horizon["all_periods_by_vix_regime"]["HIGH"]["samples"] == 50
