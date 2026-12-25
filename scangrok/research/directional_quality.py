@@ -203,6 +203,29 @@ def analyze_directional_signal_quality(
             signal_rows = [row for row in partition_rows if row.get("directional_signal")]
             metrics = _metrics(signal_rows, key)
             metrics["by_side"] = _side_metrics(signal_rows, key)
+            metrics["benchmark_comparison"] = {
+                "all_decision_sessions": _benchmark_metrics(partition_rows, key),
+                "matched_signal_dates": _benchmark_metrics(signal_rows, key),
+                "matched_signal_dates_by_side": {
+                    side: _benchmark_metrics(
+                        [row for row in signal_rows
+                         if row.get("directional_signal_direction") == side],
+                        key,
+                    )
+                    for side in ("BULLISH", "BEARISH")
+                },
+                "matched_signal_dates_by_stock_trend": {
+                    regime: _benchmark_metrics(
+                        [row for row in signal_rows
+                         if str(row.get("stock_trend_regime", "UNKNOWN")) == regime],
+                        key,
+                    )
+                    for regime in sorted({
+                        str(row.get("stock_trend_regime", "UNKNOWN"))
+                        for row in signal_rows
+                    })
+                },
+            }
             split_results[name] = metrics
         all_signal_rows = [row for row in rows if row.get("directional_signal")]
         trend_regimes = sorted({
