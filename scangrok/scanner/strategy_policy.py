@@ -70,6 +70,14 @@ def evaluate_strategy_policy(
     if direction not in {"BULLISH", "BEARISH"}:
         raise ValueError("direction must be BULLISH or BEARISH.")
     config = settings or {}
+    if config.get("enabled", True) is not True:
+        return {
+            "status": "POLICY_DISABLED", "spy_regime": {"regime": "UNKNOWN", "reason": "Policy disabled."},
+            "stock_regime": {"regime": "UNKNOWN", "reason": "Policy disabled."},
+            "combined_regime": "POLICY_DISABLED", "allowed_strategies": [],
+            "blocked_strategies": ["ALL"], "reason": "Strategy policy is disabled; no options strategy is approved.",
+            "direction": direction, "policy_version": "1.0",
+        }
     thresholds = {
         "min_bars": int(config.get("min_bars", 55)),
         "trend_return_pct": float(config.get("trend_return_pct", 0.04)),

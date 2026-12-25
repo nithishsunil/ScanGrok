@@ -2,7 +2,7 @@
 """Coordinate multi-ticker, dual-style technical scans."""
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 
@@ -135,7 +135,7 @@ def scan_watchlist(
             policy_settings = strategy_policy_settings or {}
             stock_daily = datasets.get(TradeStyle.SWING)
             ticker_results = [
-                __import__("dataclasses").replace(
+                replace(
                     result,
                     strategy_policy=evaluate_strategy_policy(
                         spy_daily_data, stock_daily, result.direction.value,
@@ -215,9 +215,7 @@ def evaluate_scan_options(
         raise ValueError("brokerage.risk_limits.max_risk_per_trade is required in settings.")
     regime_approved = tuple(
         setup for setup in batch.qualified
-        if (setup.strategy_policy or {}).get("status") in {
-            "APPROVED_DIRECTIONAL", "APPROVED_NEUTRAL"
-        }
+        if (setup.strategy_policy or {}).get("status") == "APPROVED_DIRECTIONAL"
     )
     return evaluate_qualified_setups(
         regime_approved,

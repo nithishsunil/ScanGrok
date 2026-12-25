@@ -94,6 +94,8 @@ def run_scan(
         warnings.append(f"SPY benchmark unavailable; strategy policy and relative strength fail closed: {benchmark_error}")
 
     strategy_settings = settings.get("strategy_policy", {})
+    if not isinstance(strategy_settings, dict):
+        raise ValueError("strategy_policy settings must be a mapping.")
     batch = scan_watchlist(
         watchlist,
         spy_daily_data=spy_daily_data,

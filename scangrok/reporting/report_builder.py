@@ -37,7 +37,9 @@ CSV_FIELDS = (
     "ai_summary", "option_type", "expiration_date", "long_contract",
     "long_strike", "long_ask", "short_contract", "short_strike", "short_bid",
     "net_debit", "max_loss", "max_profit", "reward_risk_ratio",
-    "options_reason", "trade_plan_status", "stock_reference_price", "stock_entry_trigger", "stock_stop_loss", "stock_target", "stock_support", "stock_resistance", "stock_atr", "trade_plan_strategy", "trade_plan_expiration", "trade_plan_max_loss", "trade_plan_max_profit", "trade_plan_risk_reward", "ai_reason",
+    "options_reason", "trade_plan_status", "stock_reference_price", "stock_entry_trigger", "stock_stop_loss", "stock_target", "stock_support", "stock_resistance", "stock_atr", "trade_plan_strategy", "trade_plan_expiration", "trade_plan_max_loss", "trade_plan_max_profit", "trade_plan_risk_reward", "ai_reason", "spy_regime", "stock_regime",
+    "combined_regime", "allowed_strategies", "blocked_strategies",
+    "strategy_policy_status", "strategy_policy_reason",
 )
 
 
@@ -389,6 +391,7 @@ def _csv_rows(report: Mapping[str, Any]) -> list[dict[str, Any]]:
         contributions = diagnostics.get("factor_contributions") or {}
         ai = item.get("ai_assessment") or {}
         options = item.get("options") or {}
+        policy = item.get("strategy_policy") or {}
         spread = options.get("selected_spread") or {}
         long_leg = spread.get("long_leg") or {}
         short_leg = spread.get("short_leg") or {}
@@ -452,6 +455,13 @@ def _csv_rows(report: Mapping[str, Any]) -> list[dict[str, Any]]:
             "trade_plan_max_profit": spread.get("max_profit"),
             "trade_plan_risk_reward": spread.get("reward_risk_ratio"),
             "ai_reason": ai.get("summary"),
+            "spy_regime": (policy.get("spy_regime") or {}).get("regime"),
+            "stock_regime": (policy.get("stock_regime") or {}).get("regime"),
+            "combined_regime": policy.get("combined_regime"),
+            "allowed_strategies": ";".join(policy.get("allowed_strategies") or []),
+            "blocked_strategies": ";".join(policy.get("blocked_strategies") or []),
+            "strategy_policy_status": policy.get("status") or "PENDING_MARKET_REGIME",
+            "strategy_policy_reason": policy.get("reason"),
         })
     return rows
 
