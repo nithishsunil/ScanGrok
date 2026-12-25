@@ -103,6 +103,10 @@ ai:
     temperature: 0.2
     max_output_tokens: 1200
 
+# Independent final-filter shadow evaluation; no provider calls by default.
+ai_shadow_evaluation:
+  enabled: false
+
 # Deterministic strategy permissions use SPY and each ticker's completed daily candles.
 strategy_policy:
   enabled: true

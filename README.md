@@ -317,3 +317,26 @@ Output: `output/regime-validation/evidence-lineage-reconciliation.json`.
 A mismatch is reported as `RECONCILIATION_REQUIRED`; PASS establishes
 population and lineage consistency only. This remains research-only: no AI
 final filter, model/threshold fitting, scanner changes, options P&L, or orders.
+
+
+## AI final-filter shadow evaluation (V16.20)
+
+V16.20 adds an isolated, disabled-by-default shadow-evaluation contract.
+It records `APPROVE`, `REJECT`, or `INSUFFICIENT_EVIDENCE` with confidence
+and reasons while preserving the deterministic decision. Shadow records cannot
+change scanner eligibility or authorize orders. No provider is selected or
+called by this increment; an evaluator must be explicitly injected, and
+insufficient research evidence blocks the evaluator call.
+
+Configure independently with:
+
+```yaml
+ai_shadow_evaluation:
+  enabled: false
+```
+
+The separate JSONL sidecar writer is not read by the scanner. See
+`docs/ai_final_filter_shadow_evaluation.md` and run
+`python -m pytest -q tests/test_shadow_evaluation.py tests/test_intelligence.py`.
+This is an evaluation boundary, not a production AI final filter, options P&L
+validation, or authorization to trade.
