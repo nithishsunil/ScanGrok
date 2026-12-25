@@ -298,3 +298,22 @@ Default regime depth floors are 10 full-period samples and 5 reserved-test
 samples. They are diagnostic screens, not optimized thresholds. No positive
 regime pattern is treated as trading eligibility. No AI final filter, model
 or threshold fitting, scanner changes, options P&L, or orders are involved.
+
+
+## Evidence lineage and population reconciliation (V16.19)
+
+V16.19 reconciles the exact V16.14, V16.16, V16.17, and V16.18 JSON inputs.
+It fingerprints each source report and checks baseline/seed selected-session
+counts, source mapping, chronology, horizon spacing, and the chronological
+80/20 reserved-test boundary.
+
+Run after regenerating the four source reports:
+
+```powershell
+python scripts/reconcile_evidence_lineage.py
+```
+
+Output: `output/regime-validation/evidence-lineage-reconciliation.json`.
+A mismatch is reported as `RECONCILIATION_REQUIRED`; PASS establishes
+population and lineage consistency only. This remains research-only: no AI
+final filter, model/threshold fitting, scanner changes, options P&L, or orders.
