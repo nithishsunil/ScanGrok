@@ -207,3 +207,38 @@ Input: `output/regime-validation/regime-walk-forward.json`
 Output: `output/regime-validation/directional-quality.json`
 
 Optional arguments: `--train-fraction`, `--validation-fraction`, and `--minimum-samples`. This remains an underlying-stock research diagnostic, not an options P&L backtest. It excludes option prices, bid/ask spreads, fills, slippage, fees, and portfolio-level risk. Execution remains disabled and this tool never submits orders.
+
+
+
+## Market-adjusted directional quality research (V16.14)
+
+V16.14 extends the V16.13 descriptive audit to address a key limitation in
+stock-direction results: a bullish call can appear successful during a broad
+market or long-term stock uptrend without adding predictive value.
+
+The walk-forward observations now include forward SPY returns on the exact
+same decision dates, stock-minus-SPY excess returns, and a descriptive stock
+trend label at the decision close. Trend labels are based only on information
+available at that close: UPTREND requires price above its 50-session average
+and positive 20-session momentum; DOWNTREND requires price below its 50-session
+average and negative 20-session momentum; all other cases are MIXED.
+
+The directional-quality report compares:
+- Every eligible decision session (unconditional stock and SPY baselines).
+- The exact directional-signal dates (matched stock and SPY returns).
+- Matched results by BULLISH/BEARISH signal side.
+- Matched results by UPTREND/DOWNTREND/MIXED stock trend.
+- Signal-side-signed excess return versus SPY. Positive values mean the called
+  direction outperformed SPY on the same dates; they are not options P&L.
+
+Regenerate the source walk-forward report first, then run the analyzer:
+
+```powershell
+python scripts/validate_regime_history.py --tickers AAPL,MSFT,NVDA --period 5y
+python scripts/analyze_directional_quality.py
+```
+
+The analyzer rejects an older V16.12/V16.13 source report that lacks the new
+SPY-return and trend fields. This prevents silently reporting empty benchmark
+comparisons. All outputs remain descriptive and research-only: no model or
+threshold fitting, no signal changes, no options backtest, and no orders.
