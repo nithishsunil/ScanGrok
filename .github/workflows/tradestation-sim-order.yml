@@ -1,0 +1,126 @@
+name: TradeStation SIM order preview and approval
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Preview only, or preview then request separate approval to submit in SIM
+        type: choice
+        required: true
+        default: preview
+        options:
+          - preview
+          - preview_and_submit
+      order_json:
+        description: Two-leg vertical JSON including risk_type, LimitPrice, TimeInForce, and Legs
+        type: string
+        required: true
+      realized_daily_pnl:
+        description: Today's realized SIM PnL in dollars; negative is a loss
+        type: string
+        required: true
+      open_position_risks_json:
+        description: Operator-attested JSON array of remaining max-loss dollars for open positions, e.g. [125, 200]
+        type: string
+        required: true
+      approval_phrase:
+        description: Required for preview_and_submit; enter I APPROVE THIS SIM ORDER
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tradestation-sim-order
+  cancel-in-progress: false
+
+jobs:
+  preview:
+    name: Validate risk and preview order (no submission)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TS_CLIENT_ID: ${{ secrets.TS_CLIENT_ID }}
+      TS_CLIENT_SECRET: ${{ secrets.TS_CLIENT_SECRET }}
+      TS_REFRESH_TOKEN: ${{ secrets.TS_REFRESH_TOKEN }}
+      TS_SIM_ACCOUNT_ID: ${{ secrets.TS_SIM_ACCOUNT_ID }}
+      REALIZED_DAILY_PNL: ${{ inputs.realized_daily_pnl }}
+      OPEN_POSITION_RISKS_JSON: ${{ inputs.open_position_risks_json }}
+      ORDER_JSON: ${{ inputs.order_json }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+      - name: Create order input
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          value = json.loads(os.environ["ORDER_JSON"])
+          if not isinstance(value, dict):
+              raise SystemExit("order_json must be a JSON object")
+          Path("order-input.json").write_text(json.dumps(value), encoding="utf-8")
+          PY
+      - name: Preview with risk controls
+        run: python scripts/tradestation_sim_order.py --mode preview
+      - name: Publish reviewed preview artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tradestation-sim-order-preview
+          path: sim-order-preview.json
+          retention-days: 1
+
+  submit:
+    name: Submit reviewed order to SIM
+    needs: preview
+    if: inputs.mode == 'preview_and_submit'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: tradestation-sim-approval
+    env:
+      TS_CLIENT_ID: ${{ secrets.TS_CLIENT_ID }}
+      TS_CLIENT_SECRET: ${{ secrets.TS_CLIENT_SECRET }}
+      TS_REFRESH_TOKEN: ${{ secrets.TS_REFRESH_TOKEN }}
+      TS_SIM_ACCOUNT_ID: ${{ secrets.TS_SIM_ACCOUNT_ID }}
+      REALIZED_DAILY_PNL: ${{ inputs.realized_daily_pnl }}
+      OPEN_POSITION_RISKS_JSON: ${{ inputs.open_position_risks_json }}
+      ORDER_JSON: ${{ inputs.order_json }}
+      APPROVAL_PHRASE: ${{ inputs.approval_phrase }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+      - name: Download exact preview artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: tradestation-sim-order-preview
+      - name: Recreate submitted order
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          value = json.loads(os.environ["ORDER_JSON"])
+          if not isinstance(value, dict):
+              raise SystemExit("order_json must be a JSON object")
+          Path("order-input.json").write_text(json.dumps(value), encoding="utf-8")
+          PY
+      - name: Require explicit order approval
+        run: |
+          test "$APPROVAL_PHRASE" = "I APPROVE THIS SIM ORDER" || { echo "Approval phrase missing or incorrect."; exit 1; }
+      - name: Recheck risk and submit once to SIM
+        run: python scripts/tradestation_sim_order.py --mode submit --artifact sim-order-preview.json

@@ -42,7 +42,7 @@ jobs:
 
       - name: Validate code
         run: |
-          python -m ruff check scangrok tests
+          python -m ruff check --isolated --select E4,E7,E9,F scangrok tests scripts
           python -m pytest -q
 
       - name: Check US regular market hours

@@ -1,6 +1,6 @@
 app:
   name: ScanGrok
-  version: "16.9"
+  version: "16.10"
   timezone: America/Los_Angeles
 
 universe:
@@ -60,6 +60,14 @@ market_data:
       enabled: true
       role: fallback
       batch_size: 100
+
+brokerage:
+  provider: tradestation
+  account_mode: SIM
+  execution_enabled: false
+  risk_limits:
+    max_risk_per_trade: 500.00
+    max_daily_loss: 1250.00
 
 options:
   provider:

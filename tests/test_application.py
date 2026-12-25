@@ -1,5 +1,3 @@
-"""Tests for Yahoo OHLC retrieval and scan application orchestration."""
-
 from pathlib import Path
 
 import pandas as pd
@@ -85,6 +83,10 @@ def test_run_scan_writes_reports_for_explicit_tickers(tmp_path: Path):
     assert set(result.report_paths) == {"json", "csv", "html"}
     assert all(path.is_file() for path in result.report_paths.values())
     assert result.report["provider_provenance"]["ohlc"]["provider"] == "yahoo_finance"
+    assert len(result.report["setups"]) == 4
+    assert all(item["quantitative"] is not None for item in result.report["setups"])
+    assert result.report["summary"]["quant_scored"] == 2
+    assert result.report["summary"]["quant_incomplete"] == 2
 
 
 def test_report_failure_does_not_discard_scan_results(tmp_path: Path):

@@ -83,12 +83,14 @@ def classify_rsi(
 
     direction = direction.lower()
 
+    # The 48-52 overlap is deliberately neutral. Without this dead band,
+    # the same RSI value can qualify both bullish and bearish directions.
     if direction == "bullish":
-        if 30 <= rsi <= 52:
+        if 30 <= rsi < 48:
             return RSISignal.BULLISH
 
     elif direction == "bearish":
-        if 48 <= rsi <= 70:
+        if 52 < rsi <= 70:
             return RSISignal.BEARISH
 
     else:

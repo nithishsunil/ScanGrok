@@ -121,7 +121,7 @@ def _evaluate_direction(
         else "BEARISH_CROSS"
     )
 
-    crossover_recent = bool(
+    crossover_seen = bool(
         kdj[crossover_column]
         .tail(profile.crossover_lookback)
         .any()
@@ -131,18 +131,34 @@ def _evaluate_direction(
     latest_d = float(kdj["D"].iloc[-1])
     latest_j = float(kdj["J"].iloc[-1])
 
+    # A crossover is only a confirmation while the oscillator remains
+    # aligned in that direction on the latest completed bar.
+    kdj_aligned = (
+        latest_k > latest_d
+        if direction == Direction.BULLISH
+        else latest_k < latest_d
+    )
+    crossover_recent = crossover_seen and kdj_aligned
+
     if crossover_recent:
         status = SetupStatus.QUALIFIED
         reason = (
             f"RSI is in the {direction.value.lower()} zone and "
-            f"KDJ confirmed a recent {direction.value.lower()} crossover."
+            f"KDJ has a recent, still-aligned {direction.value.lower()} crossover."
         )
     else:
         status = SetupStatus.WATCHLIST
-        reason = (
-            f"RSI is in the {direction.value.lower()} zone, "
-            "but no recent confirming KDJ crossover was found."
-        )
+        if crossover_seen and not kdj_aligned:
+            reason = (
+                f"RSI is in the {direction.value.lower()} zone, but the "
+                f"recent KDJ crossover has reversed; latest KDJ is not "
+                f"{direction.value.lower()} aligned."
+            )
+        else:
+            reason = (
+                f"RSI is in the {direction.value.lower()} zone, "
+                "but no recent confirming KDJ crossover was found."
+            )
 
     return SetupResult(
         ticker=ticker,

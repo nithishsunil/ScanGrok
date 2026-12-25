@@ -109,3 +109,42 @@ The orchestration layer only supplies historical OHLC to the existing
 quantitative scoring, AI assessments, or options selection. Report failures
 are returned as warnings and do not discard completed scan results. This
 milestone does not place orders or invoke brokerage trading actions.
+
+
+## TradeStation SIM execution foundation (V16.10)
+
+The TradeStation integration is SIM-only. Its API base URL is fixed to
+`https://sim-api.tradestation.com/v3`; the LIVE host and live-account secret
+are not read by this integration. Keep these existing GitHub repository
+secrets populated: `TS_CLIENT_ID`, `TS_CLIENT_SECRET`, `TS_REFRESH_TOKEN`,
+and `TS_SIM_ACCOUNT_ID`.
+
+The scheduled scanner remains independent of brokerage execution. To verify
+the SIM account, run **Actions → TradeStation SIM account verification**.
+To request an option-spread preview, run
+**Actions → TradeStation SIM order preview and approval** with mode
+`preview`. The current order validator supports only two-leg, same-expiration
+vertical call or put spreads using opening actions, a DAY limit order, and a
+positive net debit/credit. It calculates worst-case max loss using the
+100-share option multiplier and applies the configured $500 per-trade and
+$1,250 daily risk limits.
+
+The order workflow has two phases: a broker preview first, then a separate
+submission job that consumes the exact preview artifact and is gated by the
+`tradestation-sim-approval` GitHub Environment. Configure that Environment
+with required reviewers in repository Settings → Environments. The workflow
+also requires a typed approval phrase for submission. A broker preview is not
+an order and does not reserve a fill.
+
+**Submission remains disabled by default** while
+`brokerage.execution_enabled: false`. Do not enable it until the preview
+workflow, environment protection, account verification, and risk-state
+reconciliation have been validated. The daily realized PnL and open-position
+risk values are currently operator-attested workflow inputs, not broker-
+reconciled values; therefore order submission must remain disabled until a
+broker-sourced daily risk ledger is implemented. Never use this manual input
+as a substitute for verifying actual SIM positions and PnL.
+
+If a submission request times out, do not rerun it immediately. Check the
+TradeStation SIM order list first; the client intentionally does not retry
+order submissions because the broker may already have received the request.
