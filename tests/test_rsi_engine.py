@@ -57,16 +57,26 @@ def test_missing_price_rejected():
 
 def test_bullish_rsi_boundaries():
     assert classify_rsi(30, "bullish") == RSISignal.BULLISH
-    assert classify_rsi(52, "bullish") == RSISignal.BULLISH
+    assert classify_rsi(47.99, "bullish") == RSISignal.BULLISH
+    assert classify_rsi(48, "bullish") == RSISignal.NEUTRAL
+    assert classify_rsi(52, "bullish") == RSISignal.NEUTRAL
     assert classify_rsi(29, "bullish") == RSISignal.NEUTRAL
     assert classify_rsi(53, "bullish") == RSISignal.NEUTRAL
 
 
 def test_bearish_rsi_boundaries():
-    assert classify_rsi(48, "bearish") == RSISignal.BEARISH
+    assert classify_rsi(52.01, "bearish") == RSISignal.BEARISH
     assert classify_rsi(70, "bearish") == RSISignal.BEARISH
+    assert classify_rsi(48, "bearish") == RSISignal.NEUTRAL
+    assert classify_rsi(52, "bearish") == RSISignal.NEUTRAL
     assert classify_rsi(47, "bearish") == RSISignal.NEUTRAL
     assert classify_rsi(71, "bearish") == RSISignal.NEUTRAL
+
+
+def test_rsi_overlap_is_neutral_for_both_directions():
+    for rsi in (48, 49, 50, 51, 52):
+        assert classify_rsi(rsi, "bullish") == RSISignal.NEUTRAL
+        assert classify_rsi(rsi, "bearish") == RSISignal.NEUTRAL
 
 
 def test_invalid_direction():
