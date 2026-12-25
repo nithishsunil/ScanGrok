@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feature/v16-10-tradestation-sim
+      - feature/v16-11-quant-signal-quality
   pull_request:
     branches:
       - main
