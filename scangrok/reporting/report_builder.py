@@ -21,7 +21,7 @@ from scangrok.options.strategy_selector import (
     QualifiedOptionsBatch,
 )
 from scangrok.scanner.multi_ticker_engine import ScanBatch
-from scangrok.scanner.scoring import ScoreResult
+from scangrok.scanner.scoring import ScoreResult, rank_candidates
 
 REPORT_VERSION = "16.8"
 CSV_FIELDS = (
@@ -137,6 +137,7 @@ def build_scan_report(
             "options_errors": len(option_errors),
         },
         "setups": setups,
+        "quant_rankings": _json_value(rank_candidates(quant_scores)),
         "errors": {
             "scan": _json_value(batch.errors),
             "options": _json_value(option_errors),

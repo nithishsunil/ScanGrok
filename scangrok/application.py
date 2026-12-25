@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +13,8 @@ from scangrok.data.universe_factory import create_universe_service
 from scangrok.market.yahoo_ohlc_provider import YahooOHLCProvider
 from scangrok.reporting.report_builder import build_scan_report, write_scan_report
 from scangrok.scanner.multi_ticker_engine import ScanBatch, scan_watchlist
+from scangrok.scanner.quant_engine import score_scan_setups
+from scangrok.scanner.dual_style_engine import TradeStyle
 
 
 @dataclass(frozen=True)
@@ -35,10 +38,10 @@ def run_scan(
     max_tickers: int | None = None,
     ohlc_provider: YahooOHLCProvider | None = None,
 ) -> ScanRunResult:
-    """Load the universe, fetch Yahoo OHLC, scan, and write reports.
+    """Load the universe, fetch Yahoo OHLC, scan, score, and write reports.
 
-    Report rendering/writing errors are captured in warnings and never replace
-    or mutate the deterministic ScanBatch result.
+    Quant scoring is an independent enrichment. Missing inputs never change
+    technical qualification and remain explicitly unscored.
     """
     load_settings(settings_path=settings_path, env_path=env_path)
     warnings: list[str] = []
@@ -85,6 +88,25 @@ def run_scan(
         tickers_scanned=len(watchlist) - len(batch.errors),
     )
 
+    benchmark_frames = None
+    benchmark_error = None
+    try:
+        benchmark_data = provider.fetch_ticker("SPY")
+        benchmark_frames = {
+            TradeStyle.SHORT_TERM: benchmark_data["short_term"],
+            TradeStyle.SWING: benchmark_data["swing"],
+        }
+    except Exception as exc:  # noqa: BLE001 - benchmark failure only disables RS
+        benchmark_error = f"{type(exc).__name__}: {exc}"
+        warnings.append(f"Quant benchmark unavailable; relative strength unscored: {benchmark_error}")
+
+    quant_scores = score_scan_setups(
+        batch.results,
+        watchlist,
+        benchmark_frames,
+        now=datetime.now(UTC),
+    )
+
     provenance = {
         "universe": {
             "origin": universe_origin,
@@ -96,9 +118,22 @@ def run_scan(
             "short_term_interval": "5m",
             "swing_interval": "1d",
         },
+        "quant": {
+            "benchmark": "SPY",
+            "benchmark_provider": provider.provider_name if benchmark_frames else None,
+            "benchmark_error": benchmark_error,
+            "weights": {
+                "relative_strength": 30.0,
+                "setup_quality": 25.0,
+                "trend_strength": 20.0,
+                "relative_volume": 15.0,
+                "liquidity": 10.0,
+            },
+        },
     }
     report = build_scan_report(
         batch,
+        quant_scores=quant_scores,
         provider_provenance=provenance,
     )
 
