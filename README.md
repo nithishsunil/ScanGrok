@@ -253,7 +253,10 @@ evidence screens. It reports p10/p25/median/p75/p90 for sample count, hit rate,
 directional return, and SPY-relative excess. Full-period and reserved-test
 results are qualified separately. Small samples are marked
 `INSUFFICIENT_EVIDENCE`; sign changes or ranges crossing zero are marked
-`SELECTION_SENSITIVE`. No best-performing seed is selected.
+`SELECTION_SENSITIVE`; zero-crossing bootstrap intervals are flagged as
+`WIDE_UNCERTAINTY`. Only consistent positive evidence can pass the
+promotion-qualified status; consistent negative evidence is not promoted.
+No best-performing seed is selected.
 
 Run after generating the V16.16 report:
 
