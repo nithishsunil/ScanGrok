@@ -1,4 +1,4 @@
-"""Deterministic SPY + underlying-stock regime and option-strategy policy."""
+"""Deterministic SPY + underlying-stock regime and option-strategy policy gate."""
 
 from __future__ import annotations
 
