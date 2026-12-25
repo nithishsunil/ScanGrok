@@ -9,6 +9,7 @@ from decimal import Decimal
 import pandas as pd
 
 from scangrok.options.chain_validator import OptionEligibilityConfig
+from scangrok.data.config_loader import load_settings
 from scangrok.options.strategy_selector import (
     OptionsChainProvider,
     QualifiedOptionsBatch,
@@ -161,8 +162,9 @@ def evaluate_scan_options(
     """
     if not isinstance(batch, ScanBatch):
         raise TypeError("batch must be a ScanBatch.")
-    if settings is not None:
-        if not isinstance(settings, Mapping):
+    if settings is None:
+        settings = load_settings()
+    if not isinstance(settings, Mapping):
             raise TypeError("settings must be a mapping.")
         options_settings = settings.get("options", {})
         if not isinstance(options_settings, Mapping):
