@@ -67,6 +67,14 @@ def _ci_diagnostics(runs: list[dict[str, Any]], baseline: Mapping[str, Any]) -> 
         and all(_finite(value) for value in run[field])
     ]
     crossing = sum(float(ci[0]) <= 0 <= float(ci[1]) for ci in valid)
+    widths = [float(ci[1]) - float(ci[0]) for ci in valid]
+    baseline_width = (
+        float(baseline_ci[1]) - float(baseline_ci[0])
+        if isinstance(baseline_ci, list)
+        and len(baseline_ci) == 2
+        and all(_finite(value) for value in baseline_ci)
+        else None
+    )
     return {
         "baseline_95pct_ci": baseline_ci if isinstance(baseline_ci, list) else None,
         "baseline_ci_includes_zero": (
@@ -81,6 +89,10 @@ def _ci_diagnostics(runs: list[dict[str, Any]], baseline: Mapping[str, Any]) -> 
         "seed_runs_ci_includes_zero_pct": (
             float(crossing / len(valid) * 100.0) if valid else None
         ),
+        "baseline_ci_width_pct_points": baseline_width,
+        "median_seed_run_ci_width_pct_points": (
+            float(np.median(widths)) if widths else None
+        ),
         "interpretation": (
             "Descriptive bootstrap diagnostics only; seed runs overlap in their "
             "underlying observations and are not independent replications."
@@ -93,6 +105,7 @@ def _qualify(
     sensitivity: Mapping[str, Any],
     *,
     minimum_samples: int,
+    uncertainty: Mapping[str, Any],
 ) -> dict[str, Any]:
     runs = [
         run.get("non_overlapping", {})
@@ -132,6 +145,11 @@ def _qualify(
 
     baseline_return = baseline.get("mean_signed_return_pct")
     baseline_excess = baseline.get("mean_directionally_signed_excess_pct")
+    ci_share = uncertainty.get("seed_runs_ci_includes_zero_pct")
+    wide_uncertainty = (
+        uncertainty.get("baseline_ci_includes_zero") is True
+        or (_finite(ci_share) and float(ci_share) >= 50.0)
+    )
     if not evidence_sufficient:
         status = "INSUFFICIENT_EVIDENCE"
         reason = "Baseline or median seed-run sample count is below the configured minimum."
@@ -141,19 +159,24 @@ def _qualify(
     elif not (_finite(baseline_return) and _finite(baseline_excess)):
         status = "INCOMPLETE_METRICS"
         reason = "Directional return or benchmark-relative excess is unavailable."
+    elif wide_uncertainty:
+        status = "WIDE_UNCERTAINTY"
+        reason = "The baseline 95% bootstrap interval or at least half of available seed-run intervals include zero."
     elif float(baseline_return) > 0 and float(baseline_excess) > 0:
         status = "CONSISTENT_POSITIVE"
-        reason = "Both baseline directional return and benchmark-relative excess are positive across seed starts."
+        reason = "Both baseline directional return and benchmark-relative excess are positive across seed starts, with no zero-crossing uncertainty flag."
     elif float(baseline_return) < 0 and float(baseline_excess) < 0:
         status = "CONSISTENT_NEGATIVE"
-        reason = "Both baseline directional return and benchmark-relative excess are negative across seed starts."
+        reason = "Both baseline directional return and benchmark-relative excess are negative across seed starts, with no zero-crossing uncertainty flag."
     else:
         status = "MIXED_DIRECTIONAL_EVIDENCE"
         reason = "Directional return and benchmark-relative excess do not support the same conclusion."
 
     return {
         "status": status,
-        "qualified_for_promotion": status in {"CONSISTENT_POSITIVE", "CONSISTENT_NEGATIVE"},
+        "evidence_qualified": status in {"CONSISTENT_POSITIVE", "CONSISTENT_NEGATIVE"},
+        "qualified_for_promotion": status == "CONSISTENT_POSITIVE",
+        "wide_uncertainty": bool(wide_uncertainty),
         "reason": reason,
         "minimum_samples_required": minimum_samples,
         "baseline_samples": baseline_samples,
@@ -178,6 +201,7 @@ def _analyze_window(
         for run in sensitivity.get("runs", [])
         if isinstance(run, dict) and isinstance(run.get("non_overlapping"), dict)
     ]
+    uncertainty = _ci_diagnostics(runs, baseline)
     return {
         "baseline": {
             "samples": baseline.get("samples"),
@@ -191,9 +215,10 @@ def _analyze_window(
             ),
         },
         "seed_run_distributions": _metric_distributions(runs),
-        "uncertainty": _ci_diagnostics(runs, baseline),
+        "uncertainty": uncertainty,
         "qualification": _qualify(
-            baseline, sensitivity, minimum_samples=minimum_samples
+            baseline, sensitivity, minimum_samples=minimum_samples,
+            uncertainty=uncertainty,
         ),
         "seed_run_count": len(runs),
     }
@@ -266,6 +291,7 @@ def analyze_signal_stability(
             "Seed-run percentiles describe sensitivity to the starting signal; seed runs overlap and are not independent samples.",
             "Minimum sample qualification is an evidence screen, not proof of predictive edge or profitability.",
             "A reserved-test result below its minimum remains INSUFFICIENT_EVIDENCE regardless of its observed return.",
+            "A positive point estimate is not promotion-qualified when the baseline or most seed-run bootstrap intervals include zero.",
             "Bootstrap intervals are descriptive and do not remove market-regime dependence.",
             "Underlying-stock returns are not options P&L; option liquidity, Greeks, spreads, fills, slippage, fees, and portfolio risk are not modeled.",
             "This report does not use AI as a final signal filter and does not alter any scanner decision.",
