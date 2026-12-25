@@ -95,12 +95,14 @@ def reconcile_evidence_lineage(
         "selection_sensitivity": source_versions.get("selection_sensitivity") == "V16.16",
         "signal_stability": source_versions.get("signal_stability") == "V16.17",
     }
-    tickers = sorted(
-        set(walk_forward.get("results", {}))
-        | set(selection_sensitivity.get("results", {}))
-        | set(signal_stability.get("results", {}))
-        | set(evidence_depth.get("results", {}))
-    )
+    ticker_sets = [
+        set(walk_forward.get("results", {})),
+        set(selection_sensitivity.get("results", {})),
+        set(signal_stability.get("results", {})),
+        set(evidence_depth.get("results", {})),
+    ]
+    ticker_coverage_matches = all(items == ticker_sets[0] for items in ticker_sets[1:])
+    tickers = sorted(set.union(*ticker_sets))
     results: dict[str, Any] = {}
     totals = {
         "windows_checked": 0,
@@ -133,6 +135,10 @@ def reconcile_evidence_lineage(
         selection_horizons = selection_ticker.get("horizons", {})
         stability_horizons = stability_ticker.get("horizons", {})
         depth_horizons = depth_ticker.get("horizons", {})
+        horizon_sets_match = (
+            set(selection_horizons) == set(stability_horizons)
+            == set(depth_horizons)
+        )
 
         for horizon_key, horizon_data in selection_horizons.items():
             horizon = int(horizon_key)
@@ -228,6 +234,7 @@ def reconcile_evidence_lineage(
                 }
             ticker_windows[str(horizon_key)] = window_results
         results[ticker] = {
+            "horizon_coverage_matches": bool(horizon_sets_match),
             "history": {
                 "decision_sessions": len(sessions),
                 "first_session": sessions[0],
@@ -239,12 +246,21 @@ def reconcile_evidence_lineage(
         }
 
     failed = any(
-        window.get("status") != "PASS"
+        ticker.get("status") == "MISSING_WALK_FORWARD_HISTORY"
+        or ticker.get("horizon_coverage_matches") is False
+        or any(
+            window.get("status") != "PASS"
+            for horizon in ticker.get("horizons", {}).values()
+            for window in horizon.values()
+        )
         for ticker in results.values()
-        for horizon in ticker.get("horizons", {}).values()
-        for window in horizon.values()
     )
-    passed = all(version_links.values()) and not failed and bool(results)
+    passed = (
+        all(version_links.values())
+        and ticker_coverage_matches
+        and not failed
+        and bool(results)
+    )
     return {
         "version": "V16.19",
         "method": "source_fingerprint_and_selected_session_population_reconciliation",
@@ -262,6 +278,7 @@ def reconcile_evidence_lineage(
             "evidence_depth": _digest(evidence_depth),
         },
         "source_version_links": version_links,
+        "ticker_coverage_matches": bool(ticker_coverage_matches),
         "summary": {
             **totals,
             "status": "PASS" if passed else "RECONCILIATION_REQUIRED",
