@@ -153,7 +153,7 @@ order submissions because the broker may already have received the request.
 Run the historical validation locally for a small ticker sample:
 
 ```powershell
-python scripts/validate_regime_history.py --tickers AAPL,MSFT,NVDA --period 5y
+python scripts/validate_regime_history.py --tickers AAPL,MSFT,NVDA --period 10y
 ```
 
 The JSON output is written to `output/regime-validation/regime-walk-forward.json`.
@@ -235,7 +235,7 @@ The directional-quality report compares:
 Regenerate the source walk-forward report first, then run the analyzer:
 
 ```powershell
-python scripts/validate_regime_history.py --tickers AAPL,MSFT,NVDA --period 5y
+python scripts/validate_regime_history.py --tickers AAPL,MSFT,NVDA --period 10y
 python scripts/analyze_directional_quality.py
 ```
 
@@ -283,10 +283,10 @@ returns and SPY-relative excess for baseline and seed-run selections; and flags
 thin or selection-sensitive regimes. Full-period and reserved-test evidence
 remain separate.
 
-Regenerate source reports and run:
+To increase the history window beyond the current 5-year baseline, regenerate source reports using the supported 10-year Yahoo history window (subject to provider coverage), then run:
 
 ```powershell
-python scripts/validate_regime_history.py --tickers AAPL,MSFT,NVDA --period 5y
+python scripts/validate_regime_history.py --tickers AAPL,MSFT,NVDA --period 10y
 python scripts/analyze_non_overlapping_diagnostics.py
 python scripts/analyze_signal_stability.py
 python scripts/analyze_evidence_depth.py
