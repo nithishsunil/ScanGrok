@@ -8,6 +8,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from scangrok.market.regime import calculate_adx, classify_vix_regime
+
 
 def classify_market_regime(
     data: pd.DataFrame | None,
@@ -17,11 +19,13 @@ def classify_market_regime(
     trend_spread_pct: float = 0.015,
     range_return_pct: float = 0.02,
     range_spread_pct: float = 0.01,
+    last_bar_incomplete: bool = True,
 ) -> dict[str, Any]:
     """Classify completed daily OHLC closes as BULLISH, BEARISH, RANGE, MIXED or UNKNOWN."""
     if data is None or not isinstance(data, pd.DataFrame) or "close" not in data:
         return {"regime": "UNKNOWN", "reason": "Daily OHLC data is unavailable."}
-    closes = pd.to_numeric(data["close"], errors="coerce").dropna().iloc[:-1]
+    source = data.iloc[:-1] if last_bar_incomplete else data
+    closes = pd.to_numeric(source["close"], errors="coerce").dropna()
     if len(closes) < min_bars:
         return {
             "regime": "UNKNOWN",
@@ -31,15 +35,20 @@ def classify_market_regime(
     if not np.isfinite(values).all() or np.any(values <= 0):
         return {"regime": "UNKNOWN", "reason": "Daily close history contains invalid values."}
     last = float(values[-1])
+    adx = calculate_adx(source.loc[closes.index]) if {"high", "low"}.issubset(source.columns) else None
     sma20 = float(np.mean(values[-20:]))
     sma50 = float(np.mean(values[-50:]))
     return20 = last / float(values[-21]) - 1.0
     spread = sma20 / sma50 - 1.0
     if return20 >= trend_return_pct and spread >= trend_spread_pct and last > sma20 > sma50:
         regime = "BULLISH"
+        if adx is None or adx < 25.0:
+            regime = "MIXED"
         reason = "Positive 20-session return, bullish SMA20/SMA50 alignment and price above both averages."
     elif return20 <= -trend_return_pct and spread <= -trend_spread_pct and last < sma20 < sma50:
         regime = "BEARISH"
+        if adx is None or adx < 25.0:
+            regime = "MIXED"
         reason = "Negative 20-session return, bearish SMA20/SMA50 alignment and price below both averages."
     elif abs(return20) <= range_return_pct and abs(spread) <= range_spread_pct:
         regime = "RANGE"
@@ -56,6 +65,13 @@ def classify_market_regime(
         "return_20_sessions_pct": return20 * 100.0,
         "sma_spread_pct": spread * 100.0,
         "bars_used": len(values),
+        "adx_14": adx,
+        "adx_strength": (
+            "STRONG" if adx is not None and adx >= 25.0
+            else "WEAK" if adx is not None and adx < 20.0
+            else "TRANSITION" if adx is not None
+            else "UNAVAILABLE"
+        ),
     }
 
 
@@ -65,6 +81,7 @@ def evaluate_strategy_policy(
     direction: str,
     *,
     settings: Mapping[str, Any] | None = None,
+    vix_daily: pd.DataFrame | None = None,
 ) -> dict[str, Any]:
     """Fail-closed strategy permissions using both SPY and stock daily regimes."""
     if direction not in {"BULLISH", "BEARISH"}:
@@ -85,9 +102,18 @@ def evaluate_strategy_policy(
         "trend_spread_pct": float(config.get("trend_spread_pct", 0.015)),
         "range_return_pct": float(config.get("range_return_pct", 0.02)),
         "range_spread_pct": float(config.get("range_spread_pct", 0.01)),
+        "last_bar_incomplete": bool(config.get("last_bar_incomplete", True)),
     }
     spy = classify_market_regime(spy_daily, **thresholds)
     stock = classify_market_regime(stock_daily, **thresholds)
+    vix = classify_vix_regime(
+        vix_daily,
+        high_level=float(config.get("vix_high_level", 25.0)),
+        extreme_level=float(config.get("vix_extreme_level", 35.0)),
+        daily_spike_pct=float(config.get("vix_daily_spike_pct", 10.0)),
+        five_day_spike_pct=float(config.get("vix_five_day_spike_pct", 20.0)),
+        last_bar_incomplete=bool(config.get("vix_last_bar_incomplete", False)),
+    )
     spy_regime, stock_regime = spy["regime"], stock["regime"]
     allowed: list[str] = []
     blocked = ["NAKED_SHORT_CALL", "NAKED_SHORT_PUT"]
@@ -148,6 +174,19 @@ def evaluate_strategy_policy(
             "BEAR_PUT_DEBIT_SPREAD", "BULL_PUT_CREDIT_SPREAD",
             "BEAR_CALL_CREDIT_SPREAD", "DEFINED_RISK_CREDIT_SPREAD",
         ])
+    premium_selling_candidates = {
+        "BULL_PUT_CREDIT_SPREAD", "BEAR_CALL_CREDIT_SPREAD",
+        "IRON_CONDOR", "IRON_BUTTERFLY", "DEFINED_RISK_CREDIT_SPREAD",
+    }
+    vix_blocked = vix.get("status") == "AVAILABLE" and not vix.get("premium_selling_permitted_by_vix", False)
+    if vix_blocked:
+        allowed = [item for item in allowed if item not in premium_selling_candidates]
+        blocked.extend(sorted(premium_selling_candidates))
+        reasons.append(str(vix.get("reason")))
+    # Public's documented option-chain data includes current IV, not a historical
+    # per-underlying IV series; IV Rank therefore remains unavailable until a
+    # verified historical-IV feed is implemented.
+    pending_data_strategies = sorted(premium_selling_candidates)
     return {
         "status": status,
         "spy_regime": spy,
@@ -156,6 +195,13 @@ def evaluate_strategy_policy(
         "allowed_strategies": allowed,
         "blocked_strategies": list(dict.fromkeys(blocked)),
         "selector_supported_strategies": ["BULL_CALL_DEBIT_SPREAD", "BEAR_PUT_DEBIT_SPREAD"],
+        "market_volatility": vix,
+        "options_volatility": {
+            "status": "PENDING_IV_HISTORY",
+            "iv_rank": None,
+            "reason": "Historical per-underlying implied-volatility series is not yet integrated; premium-selling strategies remain pending.",
+        },
+        "pending_data_strategies": pending_data_strategies,
         "pending_engine_strategies": [
             strategy for strategy in allowed
             if strategy not in {"BULL_CALL_DEBIT_SPREAD", "BEAR_PUT_DEBIT_SPREAD"}

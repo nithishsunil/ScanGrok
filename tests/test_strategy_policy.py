@@ -14,7 +14,7 @@ def make_daily(regime):
         close = np.linspace(120.0, 80.0, 80)
     else:
         close = 100.0 + np.sin(np.arange(80) / 2.0) * 0.2
-    return pd.DataFrame({"close": close})
+    return pd.DataFrame({"high": close + 0.5, "low": close - 0.5, "close": close})
 
 
 def test_classifies_bullish_and_bearish_trends():

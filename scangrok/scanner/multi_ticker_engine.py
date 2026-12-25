@@ -95,6 +95,7 @@ def scan_watchlist(
     watchlist: Mapping[str, Mapping[TradeStyle, pd.DataFrame]],
     *,
     spy_daily_data: pd.DataFrame | None = None,
+    vix_daily_data: pd.DataFrame | None = None,
     strategy_policy_settings: Mapping[str, object] | None = None,
 ) -> ScanBatch:
     """Scan all supplied tickers using both trading styles.
@@ -140,6 +141,7 @@ def scan_watchlist(
                     strategy_policy=evaluate_strategy_policy(
                         spy_daily_data, stock_daily, result.direction.value,
                         settings=policy_settings,
+                        vix_daily=vix_daily_data,
                     ),
                 )
                 for result in ticker_results

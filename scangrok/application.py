@@ -93,12 +93,22 @@ def run_scan(
         benchmark_error = f"{type(exc).__name__}: {exc}"
         warnings.append(f"SPY benchmark unavailable; strategy policy and relative strength fail closed: {benchmark_error}")
 
+    vix_daily_data = None
+    try:
+        vix_daily_data = provider.fetch_daily("^VIX")
+    except Exception as exc:  # noqa: BLE001 - volatility context is explicitly pending
+        warnings.append(
+            f"VIX benchmark unavailable; volatility-sensitive strategies remain pending: "
+            f"{type(exc).__name__}: {exc}"
+        )
+
     strategy_settings = settings.get("strategy_policy", {})
     if not isinstance(strategy_settings, dict):
         raise ValueError("strategy_policy settings must be a mapping.")
     batch = scan_watchlist(
         watchlist,
         spy_daily_data=spy_daily_data,
+        vix_daily_data=vix_daily_data,
         strategy_policy_settings=strategy_settings,
     )
     combined_errors = dict(data_errors)
@@ -130,6 +140,7 @@ def run_scan(
         },
         "quant": {
             "benchmark": "SPY",
+            "volatility_benchmark": "VIX",
             "benchmark_provider": provider.provider_name if benchmark_frames else None,
             "benchmark_error": benchmark_error,
             "weights": {

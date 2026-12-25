@@ -111,3 +111,17 @@ strategy_policy:
   trend_spread_pct: 0.015
   range_return_pct: 0.02
   range_spread_pct: 0.01
+
+  adx:
+    period: 14
+    strong_trend_min: 25.0
+    weak_trend_max: 20.0
+  vix:
+    symbol: "^VIX"
+    high_level: 25.0
+    extreme_level: 35.0
+    daily_spike_pct: 10.0
+    five_day_spike_pct: 20.0
+  options_volatility:
+    iv_rank_lookback_sessions: 252
+    require_historical_iv: true
