@@ -180,7 +180,8 @@ def test_scanner_integration_loads_options_thresholds_from_settings():
                     "min_abs_delta": 0.30,
                     "max_abs_delta": 0.70,
                 },
-            }
+            },
+            "brokerage": {"risk_limits": {"max_risk_per_trade": 500}},
         },
     )
     assert len(result.results) == 1
