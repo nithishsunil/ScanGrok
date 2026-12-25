@@ -275,9 +275,8 @@ def analyze_non_overlapping_signal_quality(
         "reserved_test_start": test_rows[0]["session"] if test_rows else None,
         "reserved_test_decision_sessions": len(test_rows),
         "non_overlap_rule": (
-            "For each offset from 0 through horizon-1, start at that decision-session "
-            "position, select the earliest eligible signal, then select the next signal "
-            "at least horizon decision sessions later."
+            "For each eligible signal, start a separate run with that signal selected, then "
+            "select later eligible signals at least horizon decision sessions apart."
         ),
         "offset_interpretation": (
             "Each eligible signal is a sensitivity seed, not a candidate to optimize. "
