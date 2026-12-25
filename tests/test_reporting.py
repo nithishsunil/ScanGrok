@@ -207,3 +207,35 @@ def test_quant_contributions_and_rejection_reasons_are_exposed():
     assert "quant_contribution_relative_strength" in csv_text
     assert "REJECTED_BY_QUANT" in csv_text
     assert "Eligibility" in render_html(report)
+
+
+def test_html_shows_sorted_quant_rankings_and_explicit_missing_enrichment_status():
+    aapl = _setup()
+    nvda = SetupResult(
+        ticker="NVDA", style=TradeStyle.SWING, timeframe="1d",
+        direction=Direction.BULLISH, status=SetupStatus.WATCHLIST,
+        rsi=55.0, k=60.0, d=58.0, j=64.0,
+        crossover_recent=False, reason="Swing watchlist.", bars=100,
+    )
+    msft = SetupResult(
+        ticker="MSFT", style=TradeStyle.SHORT_TERM, timeframe="5m",
+        direction=Direction.BEARISH, status=SetupStatus.QUALIFIED,
+        rsi=70.0, k=75.0, d=78.0, j=69.0,
+        crossover_recent=True, reason="Bearish setup.", bars=100,
+    )
+    report = build_scan_report(
+        _batch(aapl, nvda, msft),
+        quant_scores={
+            "AAPL_SHORT_TERM_BULLISH": _score(70.0, "QUALIFIED"),
+            "NVDA_SWING_BULLISH": _score(80.0, "QUALIFIED"),
+            "MSFT_SHORT_TERM_BEARISH": _score(90.0, "HIGH_QUALITY"),
+        },
+    )
+    html_text = render_html(report)
+    research_section = html_text.split(
+        "<h2>Research rankings (not actionable)</h2>", 1
+    )[1]
+    assert research_section.index("MSFT") < research_section.index("NVDA")
+    assert research_section.index("NVDA") < research_section.index("AAPL")
+    assert "Not run" in html_text
+    assert "Not evaluated" in html_text
