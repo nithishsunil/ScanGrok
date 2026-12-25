@@ -122,3 +122,37 @@ def test_v1617_rejects_unsupported_or_unsafe_input_metadata(updates):
 def test_v1617_rejects_non_positive_minimum_samples():
     with pytest.raises(ValueError):
         analyze_signal_stability(make_report(), minimum_full_period_samples=0)
+
+
+
+def test_v1617_does_not_promote_consistent_negative_evidence():
+    report = make_report()
+    window = report["results"]["AAPL"]["horizons"]["5"]["all_periods"]
+    window["non_overlapping"]["mean_signed_return_pct"] = -1.0
+    window["non_overlapping"]["mean_directionally_signed_excess_pct"] = -0.5
+    sensitivity = window["selection_sensitivity"]
+    for run in sensitivity["runs"]:
+        run["non_overlapping"]["mean_signed_return_pct"] = -1.0
+        run["non_overlapping"]["mean_directionally_signed_excess_pct"] = -0.5
+    sensitivity["ranges_across_offsets"]["mean_signed_return_pct"] = {
+        "min": -1.1, "max": -0.9
+    }
+    sensitivity["ranges_across_offsets"]["mean_directionally_signed_excess_pct"] = {
+        "min": -0.6, "max": -0.4
+    }
+    result = analyze_signal_stability(report)
+    qualification = result["results"]["AAPL"]["horizons"]["5"]["all_periods"]["qualification"]
+    assert qualification["status"] == "CONSISTENT_NEGATIVE"
+    assert qualification["evidence_qualified"] is True
+    assert qualification["qualified_for_promotion"] is False
+
+
+def test_v1617_flags_bootstrap_uncertainty_even_when_point_estimates_are_positive():
+    report = make_report()
+    window = report["results"]["AAPL"]["horizons"]["5"]["all_periods"]
+    window["non_overlapping"]["mean_signed_return_bootstrap_95pct_ci"] = [-0.5, 2.0]
+    result = analyze_signal_stability(report)
+    qualification = result["results"]["AAPL"]["horizons"]["5"]["all_periods"]["qualification"]
+    assert qualification["status"] == "WIDE_UNCERTAINTY"
+    assert qualification["wide_uncertainty"] is True
+    assert qualification["qualified_for_promotion"] is False
