@@ -1,0 +1,99 @@
+import pytest
+
+from scangrok.research.directional_quality import analyze_directional_signal_quality
+
+
+def observations(count=200):
+    rows = []
+    for index in range(count):
+        side = "BULLISH" if index % 2 == 0 else "BEARISH"
+        signed_return = 1.0 if index % 3 else -0.5
+        rows.append({
+            "session": f"2024-{(index // 28) + 1:02d}-{(index % 28) + 1:02d}",
+            "directional_signal": True,
+            "directional_signal_direction": side,
+            "vix_regime": "HIGH" if index % 4 == 0 else "NORMAL",
+            "outcomes": {
+                "5": {
+                    "directionally_signed_return_pct": signed_return,
+                    "directional_hit": signed_return > 0,
+                    "stock_return_pct": signed_return if side == "BULLISH" else -signed_return,
+                    "momentum_baseline_signed_return_pct": signed_return,
+                },
+                "10": {
+                    "directionally_signed_return_pct": signed_return * 1.5,
+                    "directional_hit": signed_return > 0,
+                    "stock_return_pct": (
+                        signed_return * 1.5 if side == "BULLISH" else -signed_return * 1.5
+                    ),
+                    "momentum_baseline_signed_return_pct": signed_return * 1.5,
+                },
+            },
+        })
+    return rows
+
+
+def test_quality_report_has_purged_chronological_partitions_and_metrics():
+    result = analyze_directional_signal_quality(
+        observations(), horizons=(5, 10), minimum_interpretive_samples=5
+    )
+
+    assert result["research_only"] is True
+    assert result["model_fitted"] is False
+    assert result["orders_placed"] is False
+    assert result["purged_decision_sessions_per_boundary"] == 10
+    assert result["partition_decision_sessions"]["train"] == 110
+    assert result["partition_decision_sessions"]["validation"] == 30
+    assert result["partition_decision_sessions"]["test"] == 40
+    assert (
+        result["partition_bounds"]["train"]["end"]
+        < result["partition_bounds"]["validation"]["start"]
+    )
+    assert (
+        result["partition_bounds"]["validation"]["end"]
+        < result["partition_bounds"]["test"]["start"]
+    )
+
+    horizon = result["horizons"]["5"]
+    assert horizon["all_periods"]["samples"] == 200
+    assert horizon["all_periods"]["hit_rate_pct"] == pytest.approx(66.5)
+    assert horizon["all_periods"]["hit_rate_wilson_95pct_ci"] is not None
+    assert horizon["all_periods"]["matched_buy_and_hold"]["samples"] == 200
+    assert horizon["all_periods"]["matched_momentum"]["samples"] == 200
+    assert horizon["all_periods_by_side"]["BULLISH"]["samples"] == 100
+    assert horizon["all_periods_by_side"]["BEARISH"]["samples"] == 100
+    assert horizon["all_periods_by_vix_regime"]["HIGH"]["samples"] == 50
+    assert horizon["chronological_partitions"]["test"]["samples"] == 40
+
+
+def test_quality_report_warns_when_partition_samples_are_small():
+    result = analyze_directional_signal_quality(
+        observations(100), horizons=(5,), minimum_interpretive_samples=30
+    )
+    assert any("below the 30-sample" in warning for warning in result["warnings"])
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"train_fraction": 1.0},
+        {"validation_fraction": 1.0},
+        {"train_fraction": 0.8, "validation_fraction": 0.3},
+        {"minimum_interpretive_samples": 0},
+    ],
+)
+def test_quality_report_rejects_invalid_configuration(kwargs):
+    with pytest.raises(ValueError):
+        analyze_directional_signal_quality(observations(), horizons=(5,), **kwargs)
+
+
+def test_quality_report_rejects_duplicate_or_missing_sessions():
+    rows = observations()
+    rows[1]["session"] = rows[0]["session"]
+    with pytest.raises(ValueError, match="unique"):
+        analyze_directional_signal_quality(rows, horizons=(5,))
+
+    rows = observations()
+    rows[0]["session"] = ""
+    with pytest.raises(ValueError, match="unique"):
+        analyze_directional_signal_quality(rows, horizons=(5,))
