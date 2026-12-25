@@ -460,6 +460,78 @@ def render_html(report: Mapping[str, Any]) -> str:
             )
         )
     ranking_html = "".join(ranking_sections)
+
+    # Show technical qualification and Quant rejection as separate decision layers.
+    # A setup may intentionally appear in both views when its technical signal
+    # qualifies but the independent Quant gate rejects it.
+    decision_sections = []
+    decision_groups = (
+        ("QUALIFIED — SHORT_TERM", lambda item: (
+            item.get("technical", {}).get("status") == "QUALIFIED"
+            and item.get("technical", {}).get("style") == "SHORT_TERM"
+        )),
+        ("QUALIFIED — SWING", lambda item: (
+            item.get("technical", {}).get("status") == "QUALIFIED"
+            and item.get("technical", {}).get("style") == "SWING"
+        )),
+        ("REJECTED BY QUANT — SHORT_TERM", lambda item: (
+            item.get("eligibility") == "REJECTED_BY_QUANT"
+            and item.get("technical", {}).get("style") == "SHORT_TERM"
+        )),
+        ("REJECTED BY QUANT — SWING", lambda item: (
+            item.get("eligibility") == "REJECTED_BY_QUANT"
+            and item.get("technical", {}).get("style") == "SWING"
+        )),
+    )
+    decision_head = "".join(
+        f"<th>{html.escape(label)}</th>"
+        for label in (
+            "Ticker", "Direction", "Technical", "Quant score",
+            "Quant class", "Eligibility", "Conflict", "Reason",
+        )
+    )
+    for section_title, predicate in decision_groups:
+        candidates = [item for item in report.get("setups", []) if predicate(item)]
+        candidates.sort(
+            key=lambda item: (
+                -(item.get("quantitative") or {}).get("score", -1.0),
+                item.get("technical", {}).get("ticker", ""),
+                item.get("technical", {}).get("direction", ""),
+            )
+        )
+        decision_rows = []
+        for item in candidates:
+            technical = item.get("technical", {})
+            quantitative = item.get("quantitative") or {}
+            diagnostics = item.get("quant_diagnostics") or {}
+            reasons = [technical.get("reason", "")]
+            reasons.extend(diagnostics.get("reasons", []))
+            values = (
+                technical.get("ticker"), technical.get("direction"),
+                technical.get("status"), quantitative.get("score"),
+                quantitative.get("classification"), item.get("eligibility"),
+                item.get("directional_conflict", False),
+                " ".join(reason for reason in reasons if reason),
+            )
+            decision_rows.append(
+                "<tr>" + "".join(
+                    f"<td>{html.escape('' if value is None else str(value))}</td>"
+                    for value in values
+                ) + "</tr>"
+            )
+        decision_sections.append(
+            f"<h2>{html.escape(section_title)} ({len(candidates)})</h2>"
+            + (
+                f"<table><thead><tr>{decision_head}</tr></thead><tbody>{''.join(decision_rows)}</tbody></table>"
+                if decision_rows else "<p>No candidates.</p>"
+            )
+        )
+    decision_html = (
+        "<h2>Technical qualification and Quant decisions</h2>"
+        "<p>QUALIFIED tables show technical signals. REJECTED BY QUANT tables show "
+        "signals rejected by the independent Quant gate; a setup can appear in both views.</p>"
+        + "".join(decision_sections)
+    )
     return (
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
         "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
@@ -483,6 +555,7 @@ def render_html(report: Mapping[str, Any]) -> str:
         "<p>AI score is advisory and is not a probability of profit. "
         "Not run / Not evaluated means no AI assessment or options analysis was supplied for that setup.</p>"
         f"<table><thead><tr>{heading_html}</tr></thead><tbody>{''.join(body)}</tbody></table>"
+        f"{decision_html}"
         f"{ranking_html}"
         "</body></html>\n"
     )
