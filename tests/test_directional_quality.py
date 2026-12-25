@@ -10,8 +10,8 @@ def observations(count=200):
         signed_return = 1.0 if index % 3 else -0.5
         rows.append({
             "session": f"2024-{(index // 28) + 1:02d}-{(index % 28) + 1:02d}",
-            "directional_signal": index % 2 == 0,
-            "directional_signal_direction": side if index % 2 == 0 else None,
+            "directional_signal": True,
+            "directional_signal_direction": side,
             "vix_regime": "HIGH" if index % 4 == 0 else "NORMAL",
             "outcomes": {
                 "5": {
@@ -39,16 +39,23 @@ def test_quality_report_has_purged_chronological_partitions_and_metrics():
     assert result["partition_decision_sessions"]["train"] == 110
     assert result["partition_decision_sessions"]["validation"] == 30
     assert result["partition_decision_sessions"]["test"] == 40
-    assert result["partition_bounds"]["train"]["end"] < result["partition_bounds"]["validation"]["start"]
-    assert result["partition_bounds"]["validation"]["end"] < result["partition_bounds"]["test"]["start"]
+    assert (
+        result["partition_bounds"]["train"]["end"]
+        < result["partition_bounds"]["validation"]["start"]
+    )
+    assert (
+        result["partition_bounds"]["validation"]["end"]
+        < result["partition_bounds"]["test"]["start"]
+    )
 
     horizon = result["horizons"]["5"]
-    assert horizon["all_periods"]["samples"] == 100
+    assert horizon["all_periods"]["samples"] == 200
     assert horizon["all_periods"]["hit_rate_pct"] == pytest.approx(66.0)
     assert horizon["all_periods"]["hit_rate_wilson_95pct_ci"] is not None
     assert horizon["all_periods_by_side"]["BULLISH"]["samples"] == 100
+    assert horizon["all_periods_by_side"]["BEARISH"]["samples"] == 100
     assert horizon["all_periods_by_vix_regime"]["HIGH"]["samples"] == 50
-    assert horizon["chronological_partitions"]["test"]["samples"] == 20
+    assert horizon["chronological_partitions"]["test"]["samples"] == 40
 
 
 def test_quality_report_warns_when_partition_samples_are_small():
