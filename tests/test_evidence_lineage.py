@@ -148,3 +148,20 @@ def test_v1619_rejects_invalid_source_metadata(index, updates):
     inputs[index].update(updates)
     with pytest.raises(ValueError):
         reconcile_evidence_lineage(*inputs)
+
+
+
+def test_v1619_fails_when_source_reports_have_different_ticker_coverage():
+    inputs = list(_inputs())
+    inputs[3]["results"] = {}
+    result = reconcile_evidence_lineage(*inputs)
+    assert result["ticker_coverage_matches"] is False
+    assert result["summary"]["status"] == "RECONCILIATION_REQUIRED"
+
+
+def test_v1619_fails_when_source_reports_have_different_horizon_coverage():
+    inputs = list(_inputs())
+    inputs[2]["results"]["AAPL"]["horizons"].pop("5")
+    result = reconcile_evidence_lineage(*inputs)
+    assert result["summary"]["status"] == "RECONCILIATION_REQUIRED"
+    assert result["results"]["AAPL"]["horizon_coverage_matches"] is False
