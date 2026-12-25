@@ -26,8 +26,12 @@ from scangrok.scanner.scoring import ScoreResult, rank_candidates
 REPORT_VERSION = "16.11"
 CSV_FIELDS = (
     "ticker", "style", "timeframe", "direction", "status", "rsi", "k", "d",
-    "j", "crossover_recent", "technical_reason", "quant_score",
-    "quant_classification", "quant_complete", "quant_missing_factors",
+    "j", "crossover_recent", "technical_reason", "eligibility",
+    "directional_conflict", "quant_score", "quant_classification",
+    "quant_complete", "quant_missing_factors", "quant_reasons",
+    "quant_contribution_relative_strength", "quant_contribution_setup_quality",
+    "quant_contribution_trend_strength", "quant_contribution_relative_volume",
+    "quant_contribution_liquidity",
     "quant_relative_strength", "quant_setup_quality", "quant_trend_strength",
     "quant_relative_volume", "quant_liquidity", "ai_score", "ai_confidence", "ai_veto",
     "ai_summary", "option_type", "expiration_date", "long_contract",
@@ -79,6 +83,86 @@ def _option_summary(result: OptionStrategyResult | None) -> dict[str, Any] | Non
     }
 
 
+def _quant_decision(technical_status: str, quant: Mapping[str, Any] | None) -> str:
+    """Return report-only eligibility; never changes scanner or broker decisions."""
+    if technical_status == "NO_SETUP":
+        return "INELIGIBLE_NO_SETUP"
+    if technical_status == "INSUFFICIENT_DATA":
+        return "INELIGIBLE_INSUFFICIENT_DATA"
+    if technical_status == "WATCHLIST":
+        return "WATCHLIST"
+    if technical_status != "QUALIFIED":
+        return "INELIGIBLE"
+    if not quant or quant.get("complete") is not True:
+        return "PENDING_QUANT"
+    classification = quant.get("classification")
+    if classification in {"HIGH_QUALITY", "QUALIFIED"}:
+        return "ACTIONABLE_CANDIDATE"
+    if classification == "WATCHLIST":
+        return "QUANT_WATCHLIST"
+    return "REJECTED_BY_QUANT"
+
+
+def _quant_diagnostics(quant: Mapping[str, Any] | None) -> dict[str, Any]:
+    if not quant:
+        return {"factor_contributions": {}, "reasons": ["Quant score unavailable."]}
+    weights = {
+        "relative_strength": 30.0,
+        "setup_quality": 25.0,
+        "trend_strength": 20.0,
+        "relative_volume": 15.0,
+        "liquidity": 10.0,
+    }
+    factors = quant.get("factor_scores") or {}
+    contributions = {
+        name: round(float(value) * weights[name] / 100.0, 2)
+        for name, value in factors.items()
+        if name in weights and value is not None
+    }
+    missing = list(quant.get("missing_factors") or [])
+    reasons = []
+    if quant.get("complete") is not True:
+        reasons.append("Incomplete Quant inputs: " + ", ".join(missing or ["unknown factors"]) + ".")
+    score = quant.get("score")
+    classification = quant.get("classification")
+    if classification == "REJECT":
+        reasons.append(f"Quant score {score} is below the 65-point watchlist threshold.")
+    elif classification == "WATCHLIST":
+        reasons.append("Quant score is watchlist-level; it is not an accepted Quant candidate.")
+    elif classification in {"QUALIFIED", "HIGH_QUALITY"}:
+        reasons.append(f"Quant classification: {classification}.")
+    for name, value in factors.items():
+        if value is not None and value < 40:
+            reasons.append(f"Low {name.replace('_', ' ')} factor ({value:.1f}/100).")
+    if not reasons:
+        reasons.append("No Quant rejection reason recorded.")
+    return {"factor_contributions": contributions, "reasons": reasons}
+
+
+def _directional_conflicts(setups: Sequence[Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
+    by_ticker: dict[str, dict[str, set[str]]] = {}
+    for item in setups:
+        technical = item.get("technical") or {}
+        ticker = str(technical.get("ticker", "")).upper()
+        style = str(technical.get("style", ""))
+        direction = str(technical.get("direction", ""))
+        status = str(technical.get("status", ""))
+        if ticker and status in {"QUALIFIED", "WATCHLIST"}:
+            by_ticker.setdefault(ticker, {}).setdefault(style, set()).add(direction)
+    conflicts = {}
+    for ticker, styles in by_ticker.items():
+        short = styles.get("SHORT_TERM", set())
+        swing = styles.get("SWING", set())
+        if (("BULLISH" in short and "BEARISH" in swing)
+                or ("BEARISH" in short and "BULLISH" in swing)):
+            conflicts[ticker] = {
+                "short_term": sorted(short),
+                "swing": sorted(swing),
+                "conflict": True,
+            }
+    return conflicts
+
+
 def build_scan_report(
     batch: ScanBatch,
     *,
@@ -111,10 +195,14 @@ def build_scan_report(
         quant = quant_scores.get(key)
         ai = ai_analyses.get(key)
         option = option_by_key.get(key)
+        technical = _json_value(setup)
+        quantitative = _json_value(quant) if quant is not None else None
         setups.append({
             "id": key,
-            "technical": _json_value(setup),
-            "quantitative": _json_value(quant) if quant is not None else None,
+            "technical": technical,
+            "quantitative": quantitative,
+            "eligibility": _quant_decision(technical["status"], quantitative),
+            "quant_diagnostics": _quant_diagnostics(quantitative),
             "ai_assessment": _json_value(ai) if ai is not None else None,
             "options": _option_summary(option),
         })
@@ -125,6 +213,44 @@ def build_scan_report(
 
     quant_complete = sum(1 for item in setups if (item["quantitative"] or {}).get("complete") is True)
     quant_incomplete = sum(1 for item in setups if item["quantitative"] is not None and (item["quantitative"] or {}).get("complete") is False)
+
+    conflicts = _directional_conflicts(setups)
+    actionable = [
+        item for item in setups
+        if item["eligibility"] == "ACTIONABLE_CANDIDATE"
+        and item["quantitative"] is not None
+        and item["quantitative"].get("complete") is True
+    ]
+    watchlist_candidates = [
+        item for item in setups
+        if item["eligibility"] in {"WATCHLIST", "QUANT_WATCHLIST"}
+        and item["quantitative"] is not None
+        and item["quantitative"].get("complete") is True
+    ]
+    research = [
+        item for item in setups
+        if item["quantitative"] is not None
+        and item["quantitative"].get("complete") is True
+    ]
+
+    def ranked(items: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+        result = {"bullish": [], "bearish": []}
+        for item in items:
+            direction = str(item["technical"]["direction"]).lower()
+            if direction not in result:
+                continue
+            result[direction].append({
+                "id": item["id"],
+                "ticker": item["technical"]["ticker"],
+                "style": item["technical"]["style"],
+                "score": item["quantitative"]["score"],
+                "classification": item["quantitative"]["classification"],
+                "eligibility": item["eligibility"],
+                "directional_conflict": item["technical"]["ticker"] in conflicts,
+            })
+        for direction_items in result.values():
+            direction_items.sort(key=lambda row: (-row["score"], row["id"]))
+        return result
 
     return {
         "report_version": REPORT_VERSION,
@@ -142,8 +268,20 @@ def build_scan_report(
             "quant_incomplete": quant_incomplete,
             "options_evaluated": len(option_by_key),
             "options_errors": len(option_errors),
+            "actionable_candidates": len(actionable),
+            "quant_watchlist_candidates": len(watchlist_candidates),
+            "directional_conflicts": len(conflicts),
+            "quant_rejected": sum(
+                1 for item in setups if item["eligibility"] == "REJECTED_BY_QUANT"
+            ),
         },
         "setups": setups,
+        "rankings": {
+            "actionable": ranked(actionable),
+            "watchlist": ranked(watchlist_candidates),
+            "research": ranked(research),
+        },
+        "directional_conflicts": conflicts,
         "quant_rankings": _json_value(rank_candidates(quant_scores)),
         "errors": {
             "scan": _json_value(batch.errors),
@@ -164,6 +302,8 @@ def _csv_rows(report: Mapping[str, Any]) -> list[dict[str, Any]]:
         technical = item.get("technical") or {}
         quant = item.get("quantitative") or {}
         factors = quant.get("factor_scores") or {}
+        diagnostics = item.get("quant_diagnostics") or {}
+        contributions = diagnostics.get("factor_contributions") or {}
         ai = item.get("ai_assessment") or {}
         options = item.get("options") or {}
         spread = options.get("selected_spread") or {}
@@ -181,10 +321,18 @@ def _csv_rows(report: Mapping[str, Any]) -> list[dict[str, Any]]:
             "j": technical.get("j"),
             "crossover_recent": technical.get("crossover_recent"),
             "technical_reason": technical.get("reason"),
+            "eligibility": item.get("eligibility"),
+            "directional_conflict": technical.get("ticker") in report.get("directional_conflicts", {}),
             "quant_score": quant.get("score"),
             "quant_classification": quant.get("classification"),
             "quant_complete": quant.get("complete"),
             "quant_missing_factors": ";".join(quant.get("missing_factors") or []),
+            "quant_reasons": ";".join(diagnostics.get("reasons") or []),
+            "quant_contribution_relative_strength": contributions.get("relative_strength"),
+            "quant_contribution_setup_quality": contributions.get("setup_quality"),
+            "quant_contribution_trend_strength": contributions.get("trend_strength"),
+            "quant_contribution_relative_volume": contributions.get("relative_volume"),
+            "quant_contribution_liquidity": contributions.get("liquidity"),
             "quant_relative_strength": factors.get("relative_strength"),
             "quant_setup_quality": factors.get("setup_quality"),
             "quant_trend_strength": factors.get("trend_strength"),
@@ -230,13 +378,15 @@ def render_html(report: Mapping[str, Any]) -> str:
     summary = report.get("summary", {})
     rows = _csv_rows(report)
     headings = (
-        "Ticker", "Style", "Direction", "Technical", "Quant", "Quant class",
-        "RS", "Setup", "Trend", "RVol", "Liquidity", "AI", "Options R/R", "Reason",
+        "Ticker", "Style", "Direction", "Technical", "Eligibility",
+        "Conflict", "Quant", "Quant class", "RS", "Setup", "Trend",
+        "RVol", "Liquidity", "AI", "Options R/R", "Reason",
     )
     body = []
     for row in rows:
         values = (
             row["ticker"], row["style"], row["direction"], row["status"],
+            row["eligibility"], row["directional_conflict"],
             row["quant_score"], row["quant_classification"],
             row["quant_relative_strength"], row["quant_setup_quality"],
             row["quant_trend_strength"], row["quant_relative_volume"],
@@ -262,7 +412,12 @@ def render_html(report: Mapping[str, Any]) -> str:
         f" · Qualified: {html.escape(str(summary.get('qualified', 0)))}"
         f" · Watchlist: {html.escape(str(summary.get('watchlist', 0)))}"
         f" · Quant scored: {html.escape(str(summary.get('quant_scored', 0)))}"
-        f" · Quant incomplete: {html.escape(str(summary.get('quant_incomplete', 0)))}</p>"
+        f" · Quant incomplete: {html.escape(str(summary.get('quant_incomplete', 0)))}"
+        f" · Actionable: {html.escape(str(summary.get('actionable_candidates', 0)))}"
+        f" · Quant watchlist: {html.escape(str(summary.get('quant_watchlist_candidates', 0)))}"
+        f" · Direction conflicts: {html.escape(str(summary.get('directional_conflicts', 0)))}</p>"
+        "<p>Actionable candidates require technical QUALIFIED plus Quant QUALIFIED or HIGH_QUALITY. "
+        "Quant scores are analytical filters, not probabilities of profit.</p>"
         "<p>AI score is advisory and is not a probability of profit.</p>"
         f"<table><thead><tr>{heading_html}</tr></thead><tbody>{''.join(body)}</tbody></table>"
         "</body></html>\n"
