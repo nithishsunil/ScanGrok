@@ -1,4 +1,4 @@
-"""Create V16.14 market-adjusted directional diagnostics from a V16.14 report."""
+"""Create V16.14 benchmark-relative directional diagnostics from a V16.14 report."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from scangrok.research.directional_quality import analyze_directional_signal_qua
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Analyze market-adjusted directional signal quality; research only, no orders."
+        description="Analyze benchmark-relative directional signal quality; research only, no orders."
     )
     parser.add_argument(
         "--input",
