@@ -340,3 +340,18 @@ The separate JSONL sidecar writer is not read by the scanner. See
 `python -m pytest -q tests/test_shadow_evaluation.py tests/test_intelligence.py`.
 This is an evaluation boundary, not a production AI final filter, options P&L
 validation, or authorization to trade.
+
+## AI shadow integration (V16.21)
+
+V16.21 wires the opt-in shadow evaluator into scan orchestration after
+technical and Quant enrichment. It reviews technically qualified setups only
+when Quant inputs are complete and strategy-policy context is present. The
+existing Gemini fast-tier client is used only when
+`ai_shadow_evaluation.enabled: true`; the setting remains false by default.
+
+Shadow opinions are included in the report and appended to a separate JSONL
+sidecar. They never change deterministic eligibility, ranking, options
+selection, risk controls, or order routing. Options are marked
+`NOT_INTEGRATED`; no options suitability or profitability is inferred.
+See `docs/ai_final_filter_shadow_evaluation.md` for the evidence gate and
+validation commands.

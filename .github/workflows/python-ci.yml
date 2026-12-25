@@ -7,9 +7,15 @@ on:
       - feature/v16-10-tradestation-sim
       - feature/v16-11-quant-signal-quality
       - feature/v16-12-regime-validation-quality
+      - feature/v16-19-evidence-lineage-reconciliation
+      - feature/v16-20-ai-shadow-evaluation
+      - feature/v16-21-ai-shadow-integration
   pull_request:
     branches:
       - main
+      - feature/v16-19-evidence-lineage-reconciliation
+      - feature/v16-20-ai-shadow-evaluation
+      - feature/v16-21-ai-shadow-integration
 
 permissions:
   contents: read

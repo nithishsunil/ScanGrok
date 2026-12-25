@@ -10,6 +10,13 @@ from typing import Any
 
 from scangrok.data.config_loader import load_settings
 from scangrok.data.universe_factory import create_universe_service
+from scangrok.intelligence.llm_client import GeminiLLMClient
+from scangrok.intelligence.shadow_evaluation import (
+    GeminiShadowEvaluator,
+    ShadowEvaluation,
+    ShadowEvaluationService,
+    append_shadow_evaluation,
+)
 from scangrok.market.yahoo_ohlc_provider import YahooOHLCProvider
 from scangrok.reporting.report_builder import build_scan_report, write_scan_report
 from scangrok.scanner.multi_ticker_engine import ScanBatch, scan_watchlist
@@ -28,6 +35,113 @@ class ScanRunResult:
     warnings: tuple[str, ...]
 
 
+def _run_shadow_evaluation(
+    report: dict[str, Any],
+    settings: dict[str, Any],
+    *,
+    evaluator: Any | None,
+    output_path: str | Path,
+    warnings: list[str],
+) -> tuple[ShadowEvaluation, ...]:
+    """Evaluate completed candidate facts as an isolated, append-only sidecar."""
+    shadow_settings = settings.get("ai_shadow_evaluation", {})
+    if not isinstance(shadow_settings, dict):
+        raise ValueError("ai_shadow_evaluation settings must be a mapping.")
+    service = ShadowEvaluationService(shadow_settings, evaluator)
+    if not service.config.enabled:
+        report["ai_shadow_evaluation"] = {
+            "enabled": False,
+            "records": [],
+            "summary": {"evaluated": 0, "insufficient_evidence": 0},
+        }
+        return ()
+
+    selected_evaluator = evaluator
+    if selected_evaluator is None:
+        try:
+            selected_evaluator = GeminiShadowEvaluator(
+                GeminiLLMClient.from_settings(settings),
+                tier="fast",
+            )
+            service = ShadowEvaluationService(shadow_settings, selected_evaluator)
+        except (ImportError, OSError, RuntimeError, TypeError, ValueError) as exc:
+            warnings.append(
+                "AI shadow evaluator unavailable; candidates will be recorded "
+                f"as INSUFFICIENT_EVIDENCE: {type(exc).__name__}: {exc}"
+            )
+
+    records: list[ShadowEvaluation] = []
+    for item in report.get("setups", []):
+        technical = item.get("technical") or {}
+        quantitative = item.get("quantitative") or {}
+        policy = item.get("strategy_policy") or {}
+        if technical.get("status") != "QUALIFIED":
+            continue
+
+        policy_status = policy.get("status")
+        evidence_sufficient = (
+            quantitative.get("complete") is True
+            and isinstance(policy_status, str)
+            and bool(policy_status.strip())
+        )
+        candidate = {
+            "ticker": technical.get("ticker"),
+            "style": technical.get("style"),
+            "timeframe": technical.get("timeframe"),
+            "direction": technical.get("direction"),
+            "technical_status": technical.get("status"),
+            "technical_reason": technical.get("reason"),
+            "indicators": {
+                "rsi": technical.get("rsi"),
+                "k": technical.get("k"),
+                "d": technical.get("d"),
+                "j": technical.get("j"),
+                "crossover_recent": technical.get("crossover_recent"),
+                "bars": technical.get("bars"),
+            },
+            "quantitative": quantitative,
+            "quant_diagnostics": item.get("quant_diagnostics") or {},
+            "strategy_policy": policy,
+            "options_data_status": "NOT_INTEGRATED",
+        }
+        record = service.evaluate(
+            candidate_id=str(item.get("id") or ""),
+            rule_based_decision=str(item.get("eligibility") or "UNCLASSIFIED"),
+            candidate=candidate,
+            evidence_sufficient=evidence_sufficient,
+        )
+        if record is not None:
+            records.append(record)
+
+    destination = Path(output_path)
+    try:
+        for record in records:
+            append_shadow_evaluation(destination, record)
+    except OSError as exc:
+        warnings.append(
+            "AI shadow sidecar could not be written; scan decisions are unchanged: "
+            f"{type(exc).__name__}: {exc}"
+        )
+
+    insufficient = sum(
+        record.decision == "INSUFFICIENT_EVIDENCE" for record in records
+    )
+    report["ai_shadow_evaluation"] = {
+        "enabled": True,
+        "records": [record.to_dict() for record in records],
+        "summary": {
+            "evaluated": len(records),
+            "insufficient_evidence": insufficient,
+            "approve": sum(record.decision == "APPROVE" for record in records),
+            "reject": sum(record.decision == "REJECT" for record in records),
+        },
+        "sidecar_path": str(destination),
+        "affects_scanner_decision": False,
+        "can_authorize_order": False,
+    }
+    return tuple(records)
+
+
 def run_scan(
     *,
     settings_path: str | Path = "config/settings.yaml",
@@ -37,11 +151,14 @@ def run_scan(
     tickers: Sequence[str] | None = None,
     max_tickers: int | None = None,
     ohlc_provider: YahooOHLCProvider | None = None,
+    shadow_evaluator: Any | None = None,
+    shadow_output_path: str | Path | None = None,
 ) -> ScanRunResult:
     """Load the universe, fetch Yahoo OHLC, scan, score, and write reports.
 
     Quant scoring is an independent enrichment. Missing inputs never change
-    technical qualification and remain explicitly unscored.
+    technical qualification and remain explicitly unscored. Optional AI shadow
+    evaluation runs after deterministic decisions and writes only a sidecar.
     """
     settings = load_settings(settings_path=settings_path, env_path=env_path)
     warnings: list[str] = []
@@ -156,6 +273,17 @@ def run_scan(
         batch,
         quant_scores=quant_scores,
         provider_provenance=provenance,
+    )
+
+    sidecar = shadow_output_path or (
+        Path(output_dir).parent / "ai-shadow" / "evaluations.jsonl"
+    )
+    _run_shadow_evaluation(
+        report,
+        settings,
+        evaluator=shadow_evaluator,
+        output_path=sidecar,
+        warnings=warnings,
     )
 
     report_paths: dict[str, Path] = {}

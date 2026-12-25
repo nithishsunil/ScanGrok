@@ -1,113 +1,69 @@
-# V16.20 — AI Final-Filter Shadow Evaluation
+# V16.21 — AI Shadow Integration
 
 ## Purpose
 
-V16.20 introduces an isolated, opt-in evaluation contract for a future AI review
-of candidates already evaluated by deterministic ScanGrok rules. The result is
-a sidecar record only; it is not an eligibility decision, a trade instruction,
-or an order authorization.
+V16.21 connects the V16.20 shadow-evaluation contract to the normal scan
+orchestration. It reviews technically qualified candidates after deterministic
+technical and Quant enrichment has completed. It records an independent
+AI opinion but does not feed that opinion back into scanner eligibility,
+rankings, options selection, risk controls, or execution.
 
-The allowed AI labels are:
+The allowed labels are `APPROVE`, `REJECT`, and `INSUFFICIENT_EVIDENCE`. APPROVE means only that the candidate merits continued human research; it is not trade approval or a probability of profit.
 
-- `APPROVE`
-- `REJECT`
-- `INSUFFICIENT_EVIDENCE`
+## Provider and activation
 
-Each record preserves the deterministic `rule_based_decision`, confidence
-(0.0–1.0), structured reasons, model identifier when supplied, evidence status,
-and options-data availability status. Every record explicitly states
-`shadow_only=true`, `affects_scanner_decision=false`, and
-`can_authorize_order=false`.
-
-## Safety and evidence gates
-
-- `ai_shadow_evaluation.enabled` defaults to `false`.
-- Disabled mode returns no record and does not call an evaluator.
-- The service has no built-in network or model-provider client. An evaluator
-  must be explicitly injected; no provider is selected or called by default.
-- If research evidence is insufficient, the service records
-  `INSUFFICIENT_EVIDENCE` and does not call the evaluator. AI cannot promote a
-  candidate past this gate.
-- Missing/invalid evaluator output or an evaluator exception fails closed to
-  `INSUFFICIENT_EVIDENCE`.
-- Options data is recorded as supplied. Missing data is labeled
-  `NOT_PROVIDED`; this layer does not infer liquidity, Greeks, spreads, IV, or
-  options profitability.
-- The module accepts no scanner, risk, or brokerage object and cannot mutate
-  eligibility, options selection, risk limits, or order routing.
-- JSONL output is a separate append-only sidecar and is not read by the scanner.
-
-## Configuration
-
-The independent setting is deliberately off:
+The adapter reuses the existing Gemini text-generation client and configured
+fast model tier. It is constructed only when `ai_shadow_evaluation.enabled: true`.
+The default remains false. No model call is made while disabled. Provider
+construction or generation errors fail closed and are recorded as
+`INSUFFICIENT_EVIDENCE`.
 
 ```yaml
 ai_shadow_evaluation:
   enabled: false
 ```
 
-This is separate from the existing `ai` market-analysis configuration. It
-does not turn existing AI analysis on or off.
+Enabling this setting permits Gemini API calls for candidates that pass the
+candidate evidence gate. The existing `ai` settings and `GEMINI_API_KEY`
+must also be configured. The feature does not change existing market-analysis
+behavior.
 
-## Integration contract
+## Candidate selection and evidence gate
 
-An explicitly selected provider adapter may later implement
-`ShadowEvaluator.evaluate(candidate)`. Provider integration, credentials,
-network calls, and scheduled execution are not part of this increment. Until
-that is separately reviewed and enabled, the only test evaluator is an offline
-fake.
+Only technically `QUALIFIED` setups enter the shadow review. The evaluator
+receives the technical direction and indicators, Quant score/classification
+and factor data, Quant diagnostics, and stock/SPY/VIX strategy-policy context.
 
-Example:
+A model call is allowed only when Quant inputs are complete and the strategy
+policy has a non-empty status. Otherwise the record is
+`INSUFFICIENT_EVIDENCE` and no evaluator call occurs. This is a candidate
+data-completeness gate; it is not a claim that the historical V16.19 reserved
+test established predictive edge.
 
-```python
-service = ShadowEvaluationService(
-    config={"enabled": True},
-    evaluator=offline_or_explicitly_configured_adapter,
-)
-record = service.evaluate(
-    candidate_id="AAPL_SHORT_TERM_BULLISH",
-    rule_based_decision="REJECTED_BY_QUANT",
-    candidate={
-        "ticker": "AAPL",
-        "options_data_status": "UNAVAILABLE",
-    },
-    evidence_sufficient=True,
-)
-if record is not None:
-    append_shadow_evaluation(
-        "output/ai-shadow/evaluations.jsonl",
-        record,
-    )
-```
+Options are explicitly marked `NOT_INTEGRATED` in this increment. The
+reviewer is instructed not to infer options liquidity, Greeks, spreads, fills,
+or profitability from missing data.
 
-The example does not connect this service to the scan or order pipeline. Any
-future orchestration must keep the sidecar write-only with respect to scanner
-decisions.
+## Output and safety
+
+Each record preserves the deterministic eligibility result and includes
+`shadow_only=true`, `affects_scanner_decision=false`, and
+`can_authorize_order=false`. Results are included in the JSON report
+under `ai_shadow_evaluation` and appended to
+`output/ai-shadow/evaluations.jsonl` by default (the sidecar path is
+derived from the report output directory).
+
+The shadow sidecar is write-only with respect to the scanner. An AI APPROVE
+cannot promote a rejected candidate; an AI REJECT cannot alter a candidate's
+deterministic status. There is no broker integration, SIM order, or live order
+path in this feature.
 
 ## Validation
 
-Run:
-
 ```powershell
-python -m pytest -q tests/test_shadow_evaluation.py tests/test_intelligence.py
+python -m pytest -q tests/test_shadow_evaluation.py tests/test_shadow_integration.py tests/test_application.py
 python -m ruff check --isolated --select E4,E7,E9,F scangrok tests scripts
 ```
 
-Tests cover disabled-by-default behavior, evidence gating, evaluator isolation,
-strict output validation, fail-closed errors, preservation of the deterministic
-decision, and sidecar serialization.
-
-## Explicitly out of scope
-
-- No AI provider/API calls or provider selection.
-- No changes to scanner rules, Quant thresholds, candidate eligibility, or
-  options selection.
-- No use of AI output as the final production filter.
-- No options P&L, Greeks, IV history, liquidity, spread, fill, or slippage
-  conclusions beyond explicitly supplied fields.
-- No broker interaction, SIM orders, or live orders.
-- No change to TradeStation SIM-only/manual-approval/execution-disabled
-  controls or existing risk limits.
-
-This milestone creates a testable shadow boundary, not evidence of predictive
-edge or options profitability.
+Tests use an offline fake evaluator. They do not call Gemini or establish
+predictive edge, options P&L, or trading profitability.
