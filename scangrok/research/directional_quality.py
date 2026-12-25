@@ -205,6 +205,17 @@ def analyze_directional_signal_quality(
             metrics["by_side"] = _side_metrics(signal_rows, key)
             metrics["benchmark_comparison"] = {
                 "all_decision_sessions": _benchmark_metrics(partition_rows, key),
+                "all_decision_sessions_by_stock_trend": {
+                    regime: _benchmark_metrics(
+                        [row for row in partition_rows
+                         if str(row.get("stock_trend_regime", "UNKNOWN")) == regime],
+                        key,
+                    )
+                    for regime in sorted({
+                        str(row.get("stock_trend_regime", "UNKNOWN"))
+                        for row in partition_rows
+                    })
+                },
                 "matched_signal_dates": _benchmark_metrics(signal_rows, key),
                 "matched_signal_dates_by_side": {
                     side: _benchmark_metrics(
