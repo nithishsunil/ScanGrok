@@ -6,6 +6,7 @@ on:
       - main
       - feature/v16-10-tradestation-sim
       - feature/v16-11-quant-signal-quality
+      - feature/v16-12-regime-validation-quality
   pull_request:
     branches:
       - main
