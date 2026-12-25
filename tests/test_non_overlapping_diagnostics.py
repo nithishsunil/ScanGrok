@@ -46,8 +46,11 @@ def test_v1616_reports_every_start_offset_and_metric_ranges():
     assert result["orders_placed"] is False
 
     five = result["horizons"]["5"]["all_periods"]["selection_sensitivity"]
-    assert five["offset_count"] == 5
-    assert [run["start_offset"] for run in five["runs"]] == list(range(5))
+    assert five["offset_count"] == 50
+    assert five["starting_signal_count"] == 50
+    assert [run["start_signal_session"] for run in five["runs"]][0] == rows[0]["session"]
+    assert len({tuple(run["non_overlapping"]["selected_sessions"]) for run in five["runs"]}) > 1
+    assert "conclusion_changes_sign" in five["conclusion_sign_changes"]["mean_signed_return_pct"]
     assert five["ranges_across_offsets"]["samples"]["min"] <= five["ranges_across_offsets"]["samples"]["max"]
     assert five["ranges_across_offsets"]["hit_rate_pct"]["min"] is not None
 
@@ -81,7 +84,8 @@ def test_v1616_reserved_test_offsets_are_isolated_to_test_window():
     )
     test = result["horizons"]["5"]["reserved_test"]
     assert test["decision_sessions"] == 20
-    assert test["selection_sensitivity"]["offset_count"] == 5
+    assert test["selection_sensitivity"]["offset_count"] == 10
+    assert test["selection_sensitivity"]["starting_signal_count"] == 10
     test_start = result["reserved_test_start"]
     assert all(
         session >= test_start
@@ -96,9 +100,11 @@ def test_v1616_empty_signals_are_explicit_not_zero_edge():
         row["directional_signal"] = False
     result = analyze_non_overlapping_signal_quality(rows, horizons=(5,))
     full = result["horizons"]["5"]["all_periods"]["selection_sensitivity"]
-    assert full["offset_count"] == 5
+    assert full["offset_count"] == 0
+    assert full["starting_signal_count"] == 0
     assert full["ranges_across_offsets"]["hit_rate_pct"] == {"min": None, "max": None}
-    assert all(run["non_overlapping"]["samples"] == 0 for run in full["runs"])
+    assert full["runs"] == []
+    assert full["conclusion_sign_changes"]["mean_signed_return_pct"]["conclusion_changes_sign"] is False
 
 
 @pytest.mark.parametrize(
