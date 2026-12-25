@@ -254,6 +254,17 @@ def analyze_directional_signal_quality(
             "all_periods_by_vix_regime": _vix_metrics(all_signal_rows, key),
             "benchmark_comparison": {
                 "all_decision_sessions": _benchmark_metrics(rows, key),
+                "all_decision_sessions_by_stock_trend": {
+                    regime: _benchmark_metrics(
+                        [row for row in rows
+                         if str(row.get("stock_trend_regime", "UNKNOWN")) == regime],
+                        key,
+                    )
+                    for regime in sorted({
+                        str(row.get("stock_trend_regime", "UNKNOWN"))
+                        for row in rows
+                    })
+                },
                 "matched_signal_dates": _benchmark_metrics(all_signal_rows, key),
                 "matched_signal_dates_by_side": benchmark_by_side,
                 "matched_signal_dates_by_stock_trend": benchmark_by_trend,
