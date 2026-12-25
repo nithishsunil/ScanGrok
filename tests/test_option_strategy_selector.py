@@ -27,7 +27,14 @@ def make_setup(*, status=SetupStatus.QUALIFIED, direction=Direction.BULLISH):
         ticker="AAPL", style=TradeStyle.SHORT_TERM, timeframe="5m",
         direction=direction, status=status, rsi=40.0, k=20.0, d=15.0, j=30.0,
         crossover_recent=True, reason="qualified test setup", bars=100,
-        strategy_policy={"status": "APPROVED_DIRECTIONAL"},
+        strategy_policy={
+            "status": "APPROVED_DIRECTIONAL",
+            "allowed_strategies": (
+                ["LONG_CALL", "BULL_CALL_DEBIT_SPREAD"]
+                if direction == Direction.BULLISH
+                else ["LONG_PUT", "BEAR_PUT_DEBIT_SPREAD"]
+            ),
+        },
     )
 
 
@@ -244,3 +251,26 @@ def test_scanner_integration_reads_per_trade_risk_from_brokerage_settings():
     assert len(result.results) == 1
     assert result.results[0].selected_spread is None
     assert "configured $300 per-trade risk limit" in result.results[0].reason
+
+
+def test_scanner_integration_fails_closed_without_strategy_policy():
+    provider = FakeProvider(make_chain())
+    setup = make_setup()
+    setup = SetupResult(**{**setup.__dict__, "strategy_policy": None})
+    batch = ScanBatch(results=(setup,), errors={}, tickers_submitted=1, tickers_scanned=1)
+    result = evaluate_scan_options(batch, provider, as_of_date=date(2026, 12, 22))
+    assert result.results == ()
+    assert provider.expiration_calls == []
+
+
+def test_scanner_integration_rejects_option_direction_not_allowed_by_regime():
+    provider = FakeProvider(make_chain("PUT"))
+    setup = make_setup(direction=Direction.BEARISH)
+    setup = SetupResult(**{**setup.__dict__, "strategy_policy": {
+        "status": "APPROVED_DIRECTIONAL",
+        "allowed_strategies": ["LONG_CALL", "BULL_CALL_DEBIT_SPREAD"],
+    }})
+    batch = ScanBatch(results=(setup,), errors={}, tickers_submitted=1, tickers_scanned=1)
+    result = evaluate_scan_options(batch, provider, as_of_date=date(2026, 12, 22))
+    assert result.results == ()
+    assert provider.expiration_calls == []

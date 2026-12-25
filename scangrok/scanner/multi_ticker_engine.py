@@ -213,9 +213,20 @@ def evaluate_scan_options(
         instrument_type = "EQUITY"
     if max_risk_per_trade is None:
         raise ValueError("brokerage.risk_limits.max_risk_per_trade is required in settings.")
+    def strategy_allowed(setup: SetupResult) -> bool:
+        policy = setup.strategy_policy or {}
+        allowed = set(policy.get("allowed_strategies") or [])
+        directional_strategy = (
+            "BULL_CALL_DEBIT_SPREAD" if setup.direction == Direction.BULLISH
+            else "BEAR_PUT_DEBIT_SPREAD"
+        )
+        return (
+            policy.get("status") == "APPROVED_DIRECTIONAL"
+            and directional_strategy in allowed
+        )
+
     regime_approved = tuple(
-        setup for setup in batch.qualified
-        if (setup.strategy_policy or {}).get("status") == "APPROVED_DIRECTIONAL"
+        setup for setup in batch.qualified if strategy_allowed(setup)
     )
     return evaluate_qualified_setups(
         regime_approved,
