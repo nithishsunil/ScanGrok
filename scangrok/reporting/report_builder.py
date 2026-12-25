@@ -15,6 +15,8 @@ from math import isfinite
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
 from scangrok.intelligence.market_analyst import AIAnalysis
 from scangrok.options.strategy_selector import (
     OptionStrategyResult,
@@ -50,6 +52,8 @@ def setup_report_key(setup: Any) -> str:
 
 def _json_value(value: Any) -> Any:
     """Convert supported domain values into strict JSON-safe primitives."""
+    if isinstance(value, np.generic):
+        return _json_value(value.item())
     if value is None or isinstance(value, (str, int, bool)):
         return value
     if isinstance(value, float):
