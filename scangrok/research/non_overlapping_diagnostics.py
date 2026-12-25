@@ -71,12 +71,14 @@ def _summarize(rows: list[dict[str, Any]], horizon: str, bootstrap_samples: int,
 def _select_non_overlapping(
     rows: list[dict[str, Any]], horizon: int, start_offset: int = 0
 ) -> tuple[list[dict[str, Any]], int]:
-    """Select the earliest eligible signal at/after offset, then space by horizon."""
+    """Seed with the eligible signal at offset, then space later signals by horizon."""
     if start_offset < 0 or start_offset >= max(len(rows), 1):
         raise ValueError("start_offset must identify a row in the supplied window.")
-    selected: list[dict[str, Any]] = []
-    last_selected_position = start_offset - horizon
-    for position in range(start_offset, len(rows)):
+    if not rows[start_offset].get("directional_signal"):
+        raise ValueError("start_offset must identify an eligible signal.")
+    selected: list[dict[str, Any]] = [rows[start_offset]]
+    last_selected_position = start_offset
+    for position in range(start_offset + 1, len(rows)):
         row = rows[position]
         if not row.get("directional_signal"):
             continue
@@ -111,21 +113,52 @@ def _offset_sensitivity(
 ) -> dict[str, Any]:
     runs: list[dict[str, Any]] = []
     summaries: list[dict[str, Any]] = []
-    for offset in range(min(horizon, len(rows))):
-        selected, skipped = _select_non_overlapping(rows, horizon, offset)
+    eligible_positions = [
+        position for position, row in enumerate(rows)
+        if row.get("directional_signal")
+    ]
+    for run_index, position in enumerate(eligible_positions):
+        selected, skipped = _select_non_overlapping(rows, horizon, position)
         summary = _summarize(
-            selected, horizon_key, bootstrap_samples, seed + offset
+            selected, horizon_key, bootstrap_samples, seed + run_index
         )
         summaries.append(summary)
         runs.append({
-            "start_offset": offset,
+            "start_signal_position": position,
+            "start_signal_session": rows[position]["session"],
             "non_overlapping": summary,
             "signals_excluded_to_remove_overlap": skipped,
         })
 
+    mean_values = [
+        value for value in (summary.get("mean_signed_return_pct") for summary in summaries)
+        if value is not None
+    ]
+    excess_values = [
+        value for value in (
+            summary.get("mean_directionally_signed_excess_pct") for summary in summaries
+        ) if value is not None
+    ]
+
+    def sign_changes(values: list[float]) -> dict[str, int]:
+        positive = sum(value > 0 for value in values)
+        negative = sum(value < 0 for value in values)
+        zero = sum(value == 0 for value in values)
+        return {
+            "positive_runs": positive,
+            "negative_runs": negative,
+            "zero_runs": zero,
+            "conclusion_changes_sign": positive > 0 and negative > 0,
+        }
+
     return {
         "offset_count": len(runs),
+        "starting_signal_count": len(eligible_positions),
         "runs": runs,
+        "conclusion_sign_changes": {
+            "mean_signed_return_pct": sign_changes(mean_values),
+            "mean_directionally_signed_excess_pct": sign_changes(excess_values),
+        },
         "ranges_across_offsets": {
             "samples": _metric_range(summaries, "samples"),
             "hit_rate_pct": _metric_range(summaries, "hit_rate_pct"),
