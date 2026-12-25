@@ -18,6 +18,7 @@ from scangrok.scanner.dual_style_engine import (
     TradeStyle,
 )
 from scangrok.scanner.multi_ticker_engine import ScanBatch
+from scangrok.scanner.scoring import ScoreResult
 
 
 def _setup(status=SetupStatus.QUALIFIED):
@@ -108,3 +109,83 @@ def test_report_requires_timezone_aware_timestamp():
             _batch(_setup()),
             generated_at=datetime(2026, 12, 22, 17),
         )
+
+
+
+def _score(value, classification):
+    return ScoreResult(
+        score=value,
+        factor_scores={
+            "relative_strength": 80.0,
+            "setup_quality": 70.0,
+            "trend_strength": 60.0,
+            "relative_volume": 50.0,
+            "liquidity": 90.0,
+        },
+        missing_factors=(),
+        classification=classification,
+        complete=True,
+    )
+
+
+def test_actionable_ranking_requires_technical_qualification_and_quant_acceptance():
+    qualified = _setup(SetupStatus.QUALIFIED)
+    no_setup = _setup(SetupStatus.NO_SETUP)
+    rejected = SetupResult(
+        ticker="MSFT",
+        style=TradeStyle.SHORT_TERM,
+        timeframe="5m",
+        direction=Direction.BULLISH,
+        status=SetupStatus.QUALIFIED,
+        rsi=42.5, k=22.0, d=18.0, j=30.0,
+        crossover_recent=True, reason="Qualified technical setup.", bars=100,
+    )
+    report = build_scan_report(
+        _batch(qualified, no_setup, rejected),
+        quant_scores={
+            "AAPL_SHORT_TERM_BULLISH": _score(88.0, "HIGH_QUALITY"),
+            "AAPL_SWING_BULLISH": _score(95.0, "HIGH_QUALITY"),
+            "MSFT_SHORT_TERM_BULLISH": _score(42.0, "REJECT"),
+        },
+    )
+    actionable = report["rankings"]["actionable"]["bullish"]
+    research = report["rankings"]["research"]["bullish"]
+    assert [item["id"] for item in actionable] == ["AAPL_SHORT_TERM_BULLISH"]
+    assert "AAPL_SWING_BULLISH" not in [item["id"] for item in actionable]
+    assert "AAPL_SWING_BULLISH" in [item["id"] for item in research]
+    assert report["setups"][1]["eligibility"] == "INELIGIBLE_NO_SETUP"
+    assert report["setups"][2]["eligibility"] == "REJECTED_BY_QUANT"
+
+
+def test_directional_conflict_is_reported_without_rejecting_either_setup():
+    short_bearish = SetupResult(
+        ticker="ACN", style=TradeStyle.SHORT_TERM, timeframe="5m",
+        direction=Direction.BEARISH, status=SetupStatus.QUALIFIED,
+        rsi=70.0, k=70.0, d=75.0, j=60.0,
+        crossover_recent=True, reason="Short bearish.", bars=100,
+    )
+    swing_bullish = SetupResult(
+        ticker="ACN", style=TradeStyle.SWING, timeframe="1d",
+        direction=Direction.BULLISH, status=SetupStatus.WATCHLIST,
+        rsi=30.0, k=30.0, d=25.0, j=40.0,
+        crossover_recent=False, reason="Swing bullish watchlist.", bars=100,
+    )
+    report = build_scan_report(_batch(short_bearish, swing_bullish))
+    assert report["directional_conflicts"]["ACN"]["conflict"] is True
+    assert report["setups"][0]["eligibility"] == "PENDING_QUANT"
+    assert report["setups"][1]["eligibility"] == "WATCHLIST"
+
+
+def test_quant_contributions_and_rejection_reasons_are_exposed():
+    setup = _setup()
+    report = build_scan_report(
+        _batch(setup),
+        quant_scores={"AAPL_SHORT_TERM_BULLISH": _score(42.0, "REJECT")},
+    )
+    item = report["setups"][0]
+    assert item["quant_diagnostics"]["factor_contributions"]["relative_strength"] == 24.0
+    assert any("below the 65-point" in reason for reason in item["quant_diagnostics"]["reasons"])
+    csv_text = render_csv(report)
+    assert "quant_contribution_relative_strength" in csv_text
+    assert "REJECTED_BY_QUANT" in csv_text
+    assert "Eligibility" in render_html(report)
