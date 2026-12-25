@@ -1,7 +1,6 @@
 """V16.16 research-only selection-sensitivity diagnostics.
 
-Evaluates every possible starting offset for chronological non-overlapping
-signal selection. No model fitting, threshold tuning, signal changes, options
+Seeds one chronological non-overlapping run from every eligible signal. No model fitting, threshold tuning, signal changes, options
 P&L estimates, or broker interactions occur here.
 """
 
@@ -93,7 +92,8 @@ def _partition_test_rows(rows: list[dict[str, Any]], max_horizon: int) -> list[d
     boundary = int(len(rows) * 0.80)
     if boundary <= max_horizon or len(rows) - boundary < 1:
         return []
-    # Purge the final max-horizon decision rows before the reserved test window.
+    # The final 20% is reported as a separate chronological holdout window.
+    # No training-only metric is emitted from the pre-boundary rows here.
     return rows[boundary:]
 
 
@@ -236,7 +236,12 @@ def analyze_non_overlapping_signal_quality(
                     )
                     if test_rows else {
                         "offset_count": 0,
+                        "starting_signal_count": 0,
                         "runs": [],
+                        "conclusion_sign_changes": {
+                            "mean_signed_return_pct": {"positive_runs": 0, "negative_runs": 0, "zero_runs": 0, "conclusion_changes_sign": False},
+                            "mean_directionally_signed_excess_pct": {"positive_runs": 0, "negative_runs": 0, "zero_runs": 0, "conclusion_changes_sign": False},
+                        },
                         "ranges_across_offsets": {
                             "samples": {"min": None, "max": None},
                             "hit_rate_pct": {"min": None, "max": None},
@@ -250,7 +255,7 @@ def analyze_non_overlapping_signal_quality(
 
     return {
         "version": "V16.16",
-        "method": "all_start_offsets_chronological_greedy_non_overlapping_sensitivity",
+        "method": "each_eligible_signal_seed_chronological_greedy_non_overlapping_sensitivity",
         "research_only": True,
         "model_fitted": False,
         "thresholds_fitted": False,
@@ -268,8 +273,8 @@ def analyze_non_overlapping_signal_quality(
             "at least horizon decision sessions later."
         ),
         "offset_interpretation": (
-            "Each offset is a sensitivity scenario, not a candidate to optimize. "
-            "Ranges describe dependence on the starting position; do not select the "
+            "Each eligible signal is a sensitivity seed, not a candidate to optimize. "
+            "Ranges describe dependence on the starting signal; do not select the "
             "best-performing offset."
         ),
         "bootstrap": {
@@ -286,6 +291,7 @@ def analyze_non_overlapping_signal_quality(
             "Offset ranges measure selection-start sensitivity, not a strategy parameter to optimize.",
             "Small non-overlapping samples can produce unstable estimates; inspect counts and intervals.",
             "The reserved test subset is reported separately and must not be used for tuning.",
+            "The full-period summary includes both pre-boundary and reserved-test observations; use the separately reported reserved-test results for holdout interpretation.",
             "Underlying stock returns and SPY-relative excess are not options P&L; options liquidity, Greeks, fills, slippage, and fees are not modeled.",
         ],
         "horizons": results,
