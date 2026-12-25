@@ -272,3 +272,29 @@ these are explicit evidence-screen settings, not fitted or statistically
 optimized thresholds. Seed runs overlap and their percentiles are descriptive,
 not independent replications. This remains research-only: no AI final filter,
 model/threshold fitting, signal changes, options P&L, or orders.
+
+
+## Evidence depth and robustness expansion (V16.18)
+
+V16.18 joins V16.14 walk-forward observations to V16.16 non-overlapping
+selected sessions and V16.17 evidence classifications. It reports signal
+coverage by stock trend, SPY and VIX regimes; computes regime-level directional
+returns and SPY-relative excess for baseline and seed-run selections; and flags
+thin or selection-sensitive regimes. Full-period and reserved-test evidence
+remain separate.
+
+Regenerate source reports and run:
+
+```powershell
+python scripts/validate_regime_history.py --tickers AAPL,MSFT,NVDA --period 5y
+python scripts/analyze_non_overlapping_diagnostics.py
+python scripts/analyze_signal_stability.py
+python scripts/analyze_evidence_depth.py
+```
+
+Output: `output/regime-validation/evidence-depth-robustness.json`
+
+Default regime depth floors are 10 full-period samples and 5 reserved-test
+samples. They are diagnostic screens, not optimized thresholds. No positive
+regime pattern is treated as trading eligibility. No AI final filter, model
+or threshold fitting, scanner changes, options P&L, or orders are involved.
