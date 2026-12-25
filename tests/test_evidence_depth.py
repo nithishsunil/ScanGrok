@@ -120,7 +120,7 @@ def test_v1618_keeps_reserved_test_separate_and_applies_lower_depth_floor():
     result = analyze_evidence_depth(
         walk, selection, stability,
         minimum_regime_samples_full_period=10,
-        minimum_regime_samples_reserved_test=3,
+        minimum_regime_samples_reserved_test=5,
     )
     test = result["results"]["AAPL"]["horizons"]["5"]["reserved_test"]
     assert test["baseline_selected_sessions"] == 6
