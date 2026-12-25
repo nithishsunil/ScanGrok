@@ -15,8 +15,8 @@ def market_frame(periods=150, trend=0.0008):
 
 
 def test_walk_forward_uses_future_bars_only_for_outcomes():
-    spy = market_frame()
-    stock = market_frame(trend=0.001)
+    spy = market_frame(trend=0.003)
+    stock = market_frame(trend=0.003)
     vix = market_frame(trend=0.0)
     vix["close"] = 18.0
     vix["high"] = 18.1

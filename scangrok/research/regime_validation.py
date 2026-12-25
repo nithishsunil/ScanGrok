@@ -99,7 +99,9 @@ def validate_regime_walk_forward(
 
     records: list[dict[str, Any]] = []
     status_counts: Counter[str] = Counter()
-    vix_volatility: dict[str, list[float]] = defaultdict(list)
+    vix_volatility: dict[str, dict[str, list[float]]] = defaultdict(
+        lambda: defaultdict(list)
+    )
     last_decision_position = len(common_dates) - max(horizon_values) - 1
 
     for position in range(min_history_sessions - 1, last_decision_position + 1):
@@ -164,7 +166,7 @@ def validate_regime_walk_forward(
             daily_returns = spy_window.pct_change().dropna()
             if len(daily_returns) >= 2 and record["vix_status"] == "AVAILABLE":
                 realized_vol = float(daily_returns.std(ddof=1) * np.sqrt(252) * 100)
-                vix_volatility[record["vix_regime"]].append(realized_vol)
+                vix_volatility[str(horizon)][record["vix_regime"]].append(realized_vol)
         records.append(record)
 
     horizon_summary: dict[str, Any] = {}
@@ -203,11 +205,14 @@ def validate_regime_walk_forward(
         }
 
     vix_summary = {
-        regime: {
-            "samples": len(values),
-            "mean_forward_spy_realized_volatility_pct": float(np.mean(values)),
+        horizon: {
+            regime: {
+                "samples": len(values),
+                "mean_forward_spy_realized_volatility_pct": float(np.mean(values)),
+            }
+            for regime, values in sorted(regimes.items())
         }
-        for regime, values in sorted(vix_volatility.items())
+        for horizon, regimes in sorted(vix_volatility.items())
     }
     return {
         "method": "fixed_threshold_chronological_walk_forward",
