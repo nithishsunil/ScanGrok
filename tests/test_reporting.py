@@ -130,7 +130,24 @@ def _score(value, classification):
 
 def test_actionable_ranking_requires_technical_qualification_and_quant_acceptance():
     qualified = _setup(SetupStatus.QUALIFIED)
-    no_setup = _setup(SetupStatus.NO_SETUP)
+    no_setup = SetupResult(
+        ticker="NVDA",
+        style=TradeStyle.SWING,
+        timeframe="1d",
+        direction=Direction.BULLISH,
+        status=SetupStatus.NO_SETUP,
+        rsi=42.5, k=22.0, d=18.0, j=30.0,
+        crossover_recent=False, reason="No technical setup.", bars=100,
+    )
+    swing_research = SetupResult(
+        ticker="AAPL",
+        style=TradeStyle.SWING,
+        timeframe="1d",
+        direction=Direction.BULLISH,
+        status=SetupStatus.NO_SETUP,
+        rsi=42.5, k=22.0, d=18.0, j=30.0,
+        crossover_recent=False, reason="No swing setup.", bars=100,
+    )
     rejected = SetupResult(
         ticker="MSFT",
         style=TradeStyle.SHORT_TERM,
@@ -141,10 +158,11 @@ def test_actionable_ranking_requires_technical_qualification_and_quant_acceptanc
         crossover_recent=True, reason="Qualified technical setup.", bars=100,
     )
     report = build_scan_report(
-        _batch(qualified, no_setup, rejected),
+        _batch(qualified, no_setup, swing_research, rejected),
         quant_scores={
             "AAPL_SHORT_TERM_BULLISH": _score(88.0, "HIGH_QUALITY"),
             "AAPL_SWING_BULLISH": _score(95.0, "HIGH_QUALITY"),
+            "NVDA_SWING_BULLISH": _score(91.0, "HIGH_QUALITY"),
             "MSFT_SHORT_TERM_BULLISH": _score(42.0, "REJECT"),
         },
     )
@@ -153,9 +171,9 @@ def test_actionable_ranking_requires_technical_qualification_and_quant_acceptanc
     assert [item["id"] for item in actionable] == ["AAPL_SHORT_TERM_BULLISH"]
     assert "AAPL_SWING_BULLISH" not in [item["id"] for item in actionable]
     assert "AAPL_SWING_BULLISH" in [item["id"] for item in research]
+    assert "NVDA_SWING_BULLISH" not in [item["id"] for item in actionable]
     assert report["setups"][1]["eligibility"] == "INELIGIBLE_NO_SETUP"
-    assert report["setups"][2]["eligibility"] == "REJECTED_BY_QUANT"
-
+    assert report["setups"][3]["eligibility"] == "REJECTED_BY_QUANT"
 
 def test_directional_conflict_is_reported_without_rejecting_either_setup():
     short_bearish = SetupResult(
