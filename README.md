@@ -189,3 +189,21 @@ review the reported momentum-direction agreement percentage.
 This remains an underlying-stock regime study, not an options P&L backtest; it
 excludes option fills, bid/ask spreads, slippage, fees, and portfolio-level
 risk.
+
+
+## Directional signal quality research (V16.13)
+
+V16.13 adds a separate research-only audit for the existing V16.12 observations. It reports bullish and bearish outcomes separately, breaks out VIX regimes, includes Wilson 95% confidence intervals for hit rates, and summarizes mean/median signed returns and dispersion. It does not fit a model, tune thresholds, change signal decisions, or place orders.
+
+The audit divides the chronological decision-session sequence into 60% train, 20% validation, and 20% test partitions by default. It purges the maximum requested forward horizon of decision sessions before each boundary so a forward outcome window from one partition cannot cross into the next. These are descriptive partitions only; no parameters are learned from train or validation. The final test partition is reserved for final reporting. Confidence intervals do not account for dependence between overlapping market observations, and small samples are explicitly flagged.
+
+Run after generating the V16.12 report:
+
+```powershell
+python scripts/analyze_directional_quality.py
+```
+
+Input: `output/regime-validation/regime-walk-forward.json`  
+Output: `output/regime-validation/directional-quality.json`
+
+Optional arguments: `--train-fraction`, `--validation-fraction`, and `--minimum-samples`. This remains an underlying-stock research diagnostic, not an options P&L backtest. It excludes option prices, bid/ask spreads, fills, slippage, fees, and portfolio-level risk. Execution remains disabled and this tool never submits orders.
