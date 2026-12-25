@@ -87,6 +87,8 @@ def test_run_scan_writes_reports_for_explicit_tickers(tmp_path: Path):
     assert all(item["quantitative"] is not None for item in result.report["setups"])
     assert result.report["summary"]["quant_scored"] == 2
     assert result.report["summary"]["quant_incomplete"] == 2
+    assert all(item["strategy_policy"]["spy_regime"]["regime"] == "BULLISH" for item in result.report["setups"])
+    assert all(item["strategy_policy"]["stock_regime"]["regime"] == "BULLISH" for item in result.report["setups"])
 
 
 def test_report_failure_does_not_discard_scan_results(tmp_path: Path):

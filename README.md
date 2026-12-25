@@ -148,3 +148,44 @@ as a substitute for verifying actual SIM positions and PnL.
 If a submission request times out, do not rerun it immediately. Check the
 TradeStation SIM order list first; the client intentionally does not retry
 order submissions because the broker may already have received the request.
+
+
+Run the historical validation locally for a small ticker sample:
+
+```powershell
+python scripts/validate_regime_history.py --tickers AAPL,MSFT,NVDA --period 5y
+```
+
+The JSON output is written to `output/regime-validation/regime-walk-forward.json`.
+Use the per-horizon sample counts before interpreting hit rates; low sample
+counts are not meaningful. The command downloads public Yahoo daily history
+and is research-only.
+
+
+
+## Regime validation diagnostics (V16.12)
+
+V16.12 extends the research-only chronological evaluator with a simple
+20-session price-momentum baseline, bullish/bearish signal breakdowns, and
+regime-frequency diagnostics. These comparisons help distinguish whether the
+current policy adds information beyond a basic momentum rule and whether
+results are concentrated in one signal direction.
+
+The evaluator also passes the classified stock direction into the policy
+evaluation so the allowed/blocked strategy diagnostics match bullish versus
+bearish signals. It does not fit thresholds, optimize parameters, approve new
+option structures, or place orders. A negative signed return or weak hit rate
+is a diagnostic finding, not a trading recommendation.
+
+Interpret the baseline and policy results using matching dates and sample
+counts. Important: the matched 20-session momentum reference is directionally
+coupled to the policy because bullish/bearish regime classification uses the
+same 20-session return sign. Equal policy and matched-momentum metrics are
+therefore expected on approved directional dates and are not evidence of an
+aggregation defect or independent policy outperformance. Use the new matched
+buy-and-hold metrics as an independent same-date directional reference, and
+review the reported momentum-direction agreement percentage.
+
+This remains an underlying-stock regime study, not an options P&L backtest; it
+excludes option fills, bid/ask spreads, slippage, fees, and portfolio-level
+risk.

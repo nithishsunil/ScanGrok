@@ -2,18 +2,20 @@
 """Coordinate multi-ticker, dual-style technical scans."""
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 
 import pandas as pd
 
 from scangrok.options.chain_validator import OptionEligibilityConfig
+from scangrok.data.config_loader import load_settings
 from scangrok.options.strategy_selector import (
     OptionsChainProvider,
     QualifiedOptionsBatch,
     evaluate_qualified_setups,
 )
+from scangrok.scanner.strategy_policy import evaluate_strategy_policy
 from scangrok.scanner.dual_style_engine import (
     Direction,
     SetupResult,
@@ -91,6 +93,10 @@ def _result_sort_key(result: SetupResult) -> tuple:
 
 def scan_watchlist(
     watchlist: Mapping[str, Mapping[TradeStyle, pd.DataFrame]],
+    *,
+    spy_daily_data: pd.DataFrame | None = None,
+    vix_daily_data: pd.DataFrame | None = None,
+    strategy_policy_settings: Mapping[str, object] | None = None,
 ) -> ScanBatch:
     """Scan all supplied tickers using both trading styles.
 
@@ -127,6 +133,19 @@ def scan_watchlist(
                 ticker=ticker,
                 datasets=datasets,
             )
+            policy_settings = strategy_policy_settings or {}
+            stock_daily = datasets.get(TradeStyle.SWING)
+            ticker_results = [
+                replace(
+                    result,
+                    strategy_policy=evaluate_strategy_policy(
+                        spy_daily_data, stock_daily, result.direction.value,
+                        settings=policy_settings,
+                        vix_daily=vix_daily_data,
+                    ),
+                )
+                for result in ticker_results
+            ]
             results.extend(ticker_results)
 
         except (ValueError, TypeError, KeyError) as exc:
@@ -149,6 +168,7 @@ def evaluate_scan_options(
     *,
     config: OptionEligibilityConfig | None = None,
     min_reward_risk_ratio: Decimal = Decimal("1.5"),
+    max_risk_per_trade: Decimal | None = None,
     as_of_date: date | None = None,
     instrument_type: str | None = None,
     settings: Mapping[str, object] | None = None,
@@ -160,35 +180,62 @@ def evaluate_scan_options(
     """
     if not isinstance(batch, ScanBatch):
         raise TypeError("batch must be a ScanBatch.")
-    if settings is not None:
-        if not isinstance(settings, Mapping):
-            raise TypeError("settings must be a mapping.")
-        options_settings = settings.get("options", {})
-        if not isinstance(options_settings, Mapping):
-            raise ValueError("settings.options must be a mapping.")
-        eligibility_settings = options_settings.get("eligibility", {})
-        provider_settings = options_settings.get("provider", {})
-        if not isinstance(eligibility_settings, Mapping):
-            raise ValueError("settings.options.eligibility must be a mapping.")
-        if not isinstance(provider_settings, Mapping):
-            raise ValueError("settings.options.provider must be a mapping.")
-        if not provider_settings.get("enabled", True):
-            raise ValueError("Options provider is disabled in settings.")
-        if config is None:
-            config = OptionEligibilityConfig.from_mapping(eligibility_settings)
-        if "min_reward_risk_ratio" in options_settings:
-            min_reward_risk_ratio = Decimal(
-                str(options_settings["min_reward_risk_ratio"])
-            )
-        if instrument_type is None:
+    if settings is None:
+        settings = load_settings()
+    if not isinstance(settings, Mapping):
+        raise TypeError("settings must be a mapping.")
+    options_settings = settings.get("options", {})
+    if not isinstance(options_settings, Mapping):
+        raise ValueError("settings.options must be a mapping.")
+    eligibility_settings = options_settings.get("eligibility", {})
+    provider_settings = options_settings.get("provider", {})
+    brokerage_settings = settings.get("brokerage", {})
+    if not isinstance(brokerage_settings, Mapping):
+        raise ValueError("settings.brokerage must be a mapping.")
+    risk_settings = brokerage_settings.get("risk_limits", {})
+    if not isinstance(risk_settings, Mapping):
+        raise ValueError("settings.brokerage.risk_limits must be a mapping.")
+    if max_risk_per_trade is None and "max_risk_per_trade" in risk_settings:
+        max_risk_per_trade = Decimal(str(risk_settings["max_risk_per_trade"]))
+    if not isinstance(eligibility_settings, Mapping):
+        raise ValueError("settings.options.eligibility must be a mapping.")
+    if not isinstance(provider_settings, Mapping):
+        raise ValueError("settings.options.provider must be a mapping.")
+    if not provider_settings.get("enabled", True):
+        raise ValueError("Options provider is disabled in settings.")
+    if config is None:
+        config = OptionEligibilityConfig.from_mapping(eligibility_settings)
+    if "min_reward_risk_ratio" in options_settings:
+        min_reward_risk_ratio = Decimal(
+            str(options_settings["min_reward_risk_ratio"])
+        )
+    if instrument_type is None:
             instrument_type = str(provider_settings.get("instrument_type", "EQUITY"))
     if instrument_type is None:
         instrument_type = "EQUITY"
+    if max_risk_per_trade is None:
+        raise ValueError("brokerage.risk_limits.max_risk_per_trade is required in settings.")
+    def strategy_allowed(setup: SetupResult) -> bool:
+        policy = setup.strategy_policy or {}
+        allowed = set(policy.get("allowed_strategies") or [])
+        directional_strategy = (
+            "BULL_CALL_DEBIT_SPREAD" if setup.direction == Direction.BULLISH
+            else "BEAR_PUT_DEBIT_SPREAD"
+        )
+        return (
+            policy.get("status") == "APPROVED_DIRECTIONAL"
+            and directional_strategy in allowed
+        )
+
+    regime_approved = tuple(
+        setup for setup in batch.qualified if strategy_allowed(setup)
+    )
     return evaluate_qualified_setups(
-        batch.qualified,
+        regime_approved,
         provider,
         config=config,
         min_reward_risk_ratio=min_reward_risk_ratio,
+        max_risk_per_trade=max_risk_per_trade,
         as_of_date=as_of_date,
         instrument_type=instrument_type,
     )
