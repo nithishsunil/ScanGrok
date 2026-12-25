@@ -132,6 +132,8 @@ def test_v1614_benchmark_comparison_uses_all_sessions_and_matched_signal_dates()
     assert comparison["matched_signal_dates"]["stock"]["samples"] == 100
     assert comparison["matched_signal_dates"]["spy"]["samples"] == 100
     assert comparison["matched_signal_dates"]["directional_excess"]["samples"] == 100
+    assert comparison["all_decision_sessions_by_stock_trend"]["UPTREND"]["stock"]["samples"] > 0
+    assert comparison["all_decision_sessions_by_stock_trend"]["DOWNTREND"]["stock"]["samples"] > 0
     assert comparison["matched_signal_dates_by_side"]["BULLISH"]["stock"]["samples"] == 50
     assert comparison["matched_signal_dates_by_side"]["BEARISH"]["stock"]["samples"] == 50
     assert set(comparison["matched_signal_dates_by_stock_trend"]) == {
