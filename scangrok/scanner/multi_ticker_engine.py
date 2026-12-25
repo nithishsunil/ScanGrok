@@ -149,6 +149,7 @@ def evaluate_scan_options(
     *,
     config: OptionEligibilityConfig | None = None,
     min_reward_risk_ratio: Decimal = Decimal("1.5"),
+    max_risk_per_trade: Decimal | None = None,
     as_of_date: date | None = None,
     instrument_type: str | None = None,
     settings: Mapping[str, object] | None = None,
@@ -168,6 +169,14 @@ def evaluate_scan_options(
             raise ValueError("settings.options must be a mapping.")
         eligibility_settings = options_settings.get("eligibility", {})
         provider_settings = options_settings.get("provider", {})
+        brokerage_settings = settings.get("brokerage", {})
+        if not isinstance(brokerage_settings, Mapping):
+            raise ValueError("settings.brokerage must be a mapping.")
+        risk_settings = brokerage_settings.get("risk_limits", {})
+        if not isinstance(risk_settings, Mapping):
+            raise ValueError("settings.brokerage.risk_limits must be a mapping.")
+        if max_risk_per_trade is None and "max_risk_per_trade" in risk_settings:
+            max_risk_per_trade = Decimal(str(risk_settings["max_risk_per_trade"]))
         if not isinstance(eligibility_settings, Mapping):
             raise ValueError("settings.options.eligibility must be a mapping.")
         if not isinstance(provider_settings, Mapping):
@@ -184,11 +193,14 @@ def evaluate_scan_options(
             instrument_type = str(provider_settings.get("instrument_type", "EQUITY"))
     if instrument_type is None:
         instrument_type = "EQUITY"
+    if max_risk_per_trade is None:
+        max_risk_per_trade = Decimal("500")
     return evaluate_qualified_setups(
         batch.qualified,
         provider,
         config=config,
         min_reward_risk_ratio=min_reward_risk_ratio,
+        max_risk_per_trade=max_risk_per_trade,
         as_of_date=as_of_date,
         instrument_type=instrument_type,
     )
