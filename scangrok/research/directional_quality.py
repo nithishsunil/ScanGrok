@@ -1,0 +1,187 @@
+"""Research-only directional signal quality diagnostics.
+
+This module audits already-generated regime decisions. It does not fit a model,
+change thresholds, recommend trades, or interact with a broker.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from collections.abc import Sequence
+from typing import Any
+
+import numpy as np
+
+
+def _wilson_interval(successes: int, samples: int, z: float = 1.959963984540054) -> list[float] | None:
+    if samples == 0:
+        return None
+    p = successes / samples
+    denominator = 1.0 + z * z / samples
+    center = (p + z * z / (2.0 * samples)) / denominator
+    margin = z * np.sqrt((p * (1.0 - p) / samples) + (z * z / (4.0 * samples * samples))) / denominator
+    return [float(max(0.0, center - margin) * 100.0), float(min(1.0, center + margin) * 100.0)]
+
+
+def _metrics(rows: list[dict[str, Any]], horizon: str) -> dict[str, Any]:
+    outcomes = [
+        row.get("outcomes", {}).get(horizon, {})
+        for row in rows
+    ]
+    outcomes = [
+        item for item in outcomes
+        if isinstance(item.get("directionally_signed_return_pct"), (int, float))
+        and np.isfinite(item["directionally_signed_return_pct"])
+    ]
+    returns = np.asarray(
+        [float(item["directionally_signed_return_pct"]) for item in outcomes],
+        dtype=float,
+    )
+    hits = sum(bool(item.get("directional_hit")) for item in outcomes)
+    count = len(outcomes)
+    return {
+        "samples": count,
+        "hit_rate_pct": float(hits / count * 100.0) if count else None,
+        "hit_rate_wilson_95pct_ci": _wilson_interval(hits, count),
+        "mean_signed_return_pct": float(np.mean(returns)) if count else None,
+        "median_signed_return_pct": float(np.median(returns)) if count else None,
+        "return_std_dev_pct": float(np.std(returns, ddof=1)) if count > 1 else None,
+        "positive_samples": int(np.sum(returns > 0)) if count else 0,
+        "negative_samples": int(np.sum(returns < 0)) if count else 0,
+    }
+
+
+def _side_metrics(rows: list[dict[str, Any]], horizon: str) -> dict[str, Any]:
+    return {
+        side: _metrics(
+            [row for row in rows if row.get("directional_signal_direction") == side],
+            horizon,
+        )
+        for side in ("BULLISH", "BEARISH")
+    }
+
+
+def _vix_metrics(rows: list[dict[str, Any]], horizon: str) -> dict[str, Any]:
+    regimes = sorted({str(row.get("vix_regime", "UNKNOWN")) for row in rows})
+    return {
+        regime: _metrics(
+            [row for row in rows if str(row.get("vix_regime", "UNKNOWN")) == regime],
+            horizon,
+        )
+        for regime in regimes
+    }
+
+
+def analyze_directional_signal_quality(
+    observations: Sequence[dict[str, Any]],
+    *,
+    horizons: Sequence[int],
+    train_fraction: float = 0.60,
+    validation_fraction: float = 0.20,
+    minimum_interpretive_samples: int = 30,
+) -> dict[str, Any]:
+    """Summarize directional outcomes with purged chronological partitions.
+
+    Splits are based on every decision session, not just signal sessions. The
+    final max-horizon decision rows before each split boundary are purged so
+    forward outcome windows do not cross from one partition into the next.
+    No thresholds or model parameters are fitted from any partition.
+    """
+    if not observations:
+        raise ValueError("observations must not be empty.")
+    if not horizons or any(
+        isinstance(value, bool) or not isinstance(value, int) or value < 1
+        for value in horizons
+    ):
+        raise ValueError("horizons must contain positive integer session counts.")
+    if not 0.0 < train_fraction < 1.0:
+        raise ValueError("train_fraction must be between 0 and 1.")
+    if not 0.0 < validation_fraction < 1.0:
+        raise ValueError("validation_fraction must be between 0 and 1.")
+    if train_fraction + validation_fraction >= 1.0:
+        raise ValueError("train_fraction + validation_fraction must be below 1.")
+    if minimum_interpretive_samples < 1:
+        raise ValueError("minimum_interpretive_samples must be positive.")
+
+    rows = sorted(observations, key=lambda row: str(row.get("session", "")))
+    sessions = [str(row.get("session", "")) for row in rows]
+    if any(not session for session in sessions) or len(set(sessions)) != len(sessions):
+        raise ValueError("observations require unique, non-empty session dates.")
+
+    count = len(rows)
+    max_horizon = max(horizons)
+    train_boundary = int(count * train_fraction)
+    validation_boundary = int(count * (train_fraction + validation_fraction))
+    if train_boundary <= max_horizon or validation_boundary - train_boundary <= max_horizon:
+        raise ValueError("insufficient decision sessions for purged chronological splits.")
+
+    # Purge rows immediately before each boundary because their forward labels
+    # can include price observations from the following partition.
+    partitions = {
+        "train": rows[: max(0, train_boundary - max_horizon)],
+        "validation": rows[train_boundary : max(0, validation_boundary - max_horizon)],
+        "test": rows[validation_boundary:],
+    }
+    partition_bounds = {
+        "train": {"start": sessions[0], "end": sessions[max(0, train_boundary - max_horizon) - 1]},
+        "validation": {
+            "start": sessions[train_boundary],
+            "end": sessions[max(0, validation_boundary - max_horizon) - 1],
+        },
+        "test": {"start": sessions[validation_boundary], "end": sessions[-1]},
+    }
+
+    horizon_results: dict[str, Any] = {}
+    for value in sorted(set(horizons)):
+        key = str(value)
+        split_results: dict[str, Any] = {}
+        for name, partition_rows in partitions.items():
+            signal_rows = [row for row in partition_rows if row.get("directional_signal")]
+            metrics = _metrics(signal_rows, key)
+            metrics["by_side"] = _side_metrics(signal_rows, key)
+            split_results[name] = metrics
+        all_signal_rows = [row for row in rows if row.get("directional_signal")]
+        horizon_results[key] = {
+            "all_periods": _metrics(all_signal_rows, key),
+            "all_periods_by_side": _side_metrics(all_signal_rows, key),
+            "all_periods_by_vix_regime": _vix_metrics(all_signal_rows, key),
+            "chronological_partitions": split_results,
+        }
+
+    warnings = []
+    for name, partition_rows in partitions.items():
+        sample_count = sum(bool(row.get("directional_signal")) for row in partition_rows)
+        if sample_count < minimum_interpretive_samples:
+            warnings.append(
+                f"{name} has only {sample_count} directional signals; "
+                f"below the {minimum_interpretive_samples}-sample interpretive guideline."
+            )
+
+    return {
+        "method": "descriptive_directional_quality_with_purged_chronological_splits",
+        "research_only": True,
+        "model_fitted": False,
+        "thresholds_fitted": False,
+        "orders_placed": False,
+        "decision_sessions": count,
+        "directional_signal_samples": sum(bool(row.get("directional_signal")) for row in rows),
+        "maximum_forward_horizon_sessions": max_horizon,
+        "split_fractions": {
+            "train": train_fraction,
+            "validation": validation_fraction,
+            "test": 1.0 - train_fraction - validation_fraction,
+        },
+        "purged_decision_sessions_per_boundary": max_horizon,
+        "partition_bounds": partition_bounds,
+        "partition_decision_sessions": {
+            name: len(partition_rows) for name, partition_rows in partitions.items()
+        },
+        "warnings": warnings,
+        "interpretation": (
+            "Descriptive evaluation only. The chronological test partition is "
+            "reserved for final reporting; no model or threshold is trained. "
+            "Wilson intervals describe hit-rate uncertainty and do not account "
+            "for dependence between overlapping market observations."
+        ),
+        "horizons": horizon_results,
+    }
