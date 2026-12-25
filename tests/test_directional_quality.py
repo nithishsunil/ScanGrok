@@ -136,6 +136,11 @@ def test_v1614_benchmark_comparison_uses_all_sessions_and_matched_signal_dates()
     assert comparison["all_decision_sessions_by_stock_trend"]["DOWNTREND"]["stock"]["samples"] > 0
     assert comparison["matched_signal_dates_by_side"]["BULLISH"]["stock"]["samples"] == 50
     assert comparison["matched_signal_dates_by_side"]["BEARISH"]["stock"]["samples"] == 50
+    test_partition = result["horizons"]["5"]["chronological_partitions"]["test"]
+    assert (
+        test_partition["benchmark_comparison"]
+        ["all_decision_sessions_by_stock_trend"]["UPTREND"]["stock"]["samples"] > 0
+    )
     assert set(comparison["matched_signal_dates_by_stock_trend"]) == {
         "UPTREND", "DOWNTREND", "MIXED"
     }
