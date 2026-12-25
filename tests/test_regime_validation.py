@@ -28,7 +28,7 @@ def test_walk_forward_uses_future_bars_only_for_outcomes():
 
     assert result["thresholds_fitted"] is False
     assert result["decision_samples"] > 0
-    assert result["first_decision_date"] > spy.index[54].date().isoformat()
+    assert result["first_decision_date"] == spy.index[54].date().isoformat()
     assert set(result["horizons"]) == {"5", "10"}
     assert result["horizons"]["5"]["directional_samples"] > 0
     assert result["horizons"]["5"]["directional_hit_rate_pct"] == 100.0

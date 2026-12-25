@@ -26,6 +26,8 @@ def _daily_frame(frame: pd.DataFrame, label: str) -> pd.DataFrame:
     if not {"high", "low", "close"}.issubset(frame.columns):
         raise ValueError(f"{label} daily history requires high, low and close.")
     result = frame.copy()
+    if not isinstance(frame.index, pd.DatetimeIndex):
+        raise ValueError(f"{label} daily history requires a DatetimeIndex.")
     index = pd.DatetimeIndex(pd.to_datetime(result.index))
     if index.tz is not None:
         index = index.tz_localize(None)
