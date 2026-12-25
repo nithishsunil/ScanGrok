@@ -30,14 +30,14 @@ def make_observations(count=100):
     return rows
 
 
-def test_v1616_reports_every_start_offset_and_metric_ranges():
+def test_v1616_reports_every_eligible_signal_seed_and_metric_ranges():
     rows = make_observations()
     result = analyze_non_overlapping_signal_quality(
         rows, horizons=(5, 10), bootstrap_samples=200, random_seed=1616
     )
 
     assert result["version"] == "V16.16"
-    assert result["method"] == "all_start_offsets_chronological_greedy_non_overlapping_sensitivity"
+    assert result["method"] == "each_eligible_signal_seed_chronological_greedy_non_overlapping_sensitivity"
     assert result["research_only"] is True
     assert result["model_fitted"] is False
     assert result["thresholds_fitted"] is False
@@ -63,7 +63,7 @@ def test_v1616_reports_every_start_offset_and_metric_ranges():
         assert all(right - left >= 5 for left, right in zip(positions, positions[1:]))
 
 
-def test_v1616_offset_runs_are_deterministic():
+def test_v1616_seed_runs_are_deterministic():
     rows = make_observations()
     first = analyze_non_overlapping_signal_quality(
         rows, horizons=(5,), bootstrap_samples=250, random_seed=7
@@ -77,7 +77,7 @@ def test_v1616_offset_runs_are_deterministic():
     )
 
 
-def test_v1616_reserved_test_offsets_are_isolated_to_test_window():
+def test_v1616_reserved_test_seeds_are_isolated_to_test_window():
     rows = make_observations()
     result = analyze_non_overlapping_signal_quality(
         rows, horizons=(5,), bootstrap_samples=100
