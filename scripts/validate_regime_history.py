@@ -88,6 +88,7 @@ def main(argv: list[str] | None = None) -> int:
         output.mkdir(parents=True, exist_ok=True)
         destination = output / "regime-walk-forward.json"
         payload = {
+            "version": "V16.14",
             "research_only": True,
             "orders_placed": False,
             "provider": provider.provider_name,
