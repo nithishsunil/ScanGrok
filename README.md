@@ -148,3 +148,15 @@ as a substitute for verifying actual SIM positions and PnL.
 If a submission request times out, do not rerun it immediately. Check the
 TradeStation SIM order list first; the client intentionally does not retry
 order submissions because the broker may already have received the request.
+
+
+Run the historical validation locally for a small ticker sample:
+
+```powershell
+python scripts/validate_regime_history.py --tickers AAPL,MSFT,NVDA --period 5y
+```
+
+The JSON output is written to `output/regime-validation/regime-walk-forward.json`.
+Use the per-horizon sample counts before interpreting hit rates; low sample
+counts are not meaningful. The command downloads public Yahoo daily history
+and is research-only.

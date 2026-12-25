@@ -1,6 +1,6 @@
 app:
   name: ScanGrok
-  version: "16.10"
+  version: "16.11"
   timezone: America/Los_Angeles
 
 universe:
@@ -102,3 +102,26 @@ ai:
   generation:
     temperature: 0.2
     max_output_tokens: 1200
+
+# Deterministic strategy permissions use SPY and each ticker's completed daily candles.
+strategy_policy:
+  enabled: true
+  min_bars: 55
+  trend_return_pct: 0.04
+  trend_spread_pct: 0.015
+  range_return_pct: 0.02
+  range_spread_pct: 0.01
+
+  adx:
+    period: 14
+    strong_trend_min: 25.0
+    weak_trend_max: 20.0
+  vix:
+    symbol: "^VIX"
+    high_level: 25.0
+    extreme_level: 35.0
+    daily_spike_pct: 10.0
+    five_day_spike_pct: 20.0
+  options_volatility:
+    iv_rank_lookback_sessions: 252
+    require_historical_iv: true

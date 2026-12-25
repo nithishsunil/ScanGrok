@@ -1,0 +1,49 @@
+import numpy as np
+import pandas as pd
+import pytest
+
+from scangrok.research.regime_validation import validate_regime_walk_forward
+
+
+def market_frame(periods=150, trend=0.0008):
+    dates = pd.bdate_range("2024-01-02", periods=periods)
+    close = 100.0 * np.exp(np.arange(periods) * trend)
+    return pd.DataFrame(
+        {"high": close * 1.005, "low": close * 0.995, "close": close},
+        index=dates,
+    )
+
+
+def test_walk_forward_uses_future_bars_only_for_outcomes():
+    spy = market_frame(trend=0.003)
+    stock = market_frame(trend=0.003)
+    vix = market_frame(trend=0.0)
+    vix["close"] = 18.0
+    vix["high"] = 18.1
+    vix["low"] = 17.9
+
+    result = validate_regime_walk_forward(
+        spy, stock, vix_daily=vix, horizons=(5, 10), min_history_sessions=55
+    )
+
+    assert result["thresholds_fitted"] is False
+    assert result["decision_samples"] > 0
+    assert result["first_decision_date"] == spy.index[54].date().isoformat()
+    assert set(result["horizons"]) == {"5", "10"}
+    assert result["horizons"]["5"]["directional_samples"] > 0
+    assert result["horizons"]["5"]["directional_hit_rate_pct"] == 100.0
+    assert result["horizons"]["10"]["mean_directionally_signed_return_pct"] > 0
+
+
+def test_walk_forward_rejects_insufficient_history():
+    with pytest.raises(ValueError, match="Insufficient aligned history"):
+        validate_regime_walk_forward(
+            market_frame(70), market_frame(70), horizons=(20,), min_history_sessions=55
+        )
+
+
+def test_walk_forward_rejects_non_datetime_index():
+    frame = market_frame()
+    frame.index = range(len(frame))
+    with pytest.raises((TypeError, ValueError)):
+        validate_regime_walk_forward(frame, market_frame(), horizons=(5,))

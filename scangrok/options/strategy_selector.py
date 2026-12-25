@@ -162,6 +162,7 @@ def evaluate_setup_chain(
     *,
     config: OptionEligibilityConfig | None = None,
     min_reward_risk_ratio: Decimal = Decimal("1.5"),
+    max_risk_per_trade: Decimal = Decimal("500"),
 ) -> OptionStrategyResult:
     """Evaluate debit spreads for one qualified setup and supplied chain."""
     if setup.status != SetupStatus.QUALIFIED:
@@ -176,6 +177,9 @@ def evaluate_setup_chain(
     ):
         raise ValueError("min_reward_risk_ratio must be a finite positive Decimal.")
 
+    if (not isinstance(max_risk_per_trade, Decimal) or not max_risk_per_trade.is_finite() or max_risk_per_trade <= 0):
+        raise ValueError("max_risk_per_trade must be a finite positive Decimal.")
+
     candidates, rejected = _spread_candidates(
         setup, chain, config or OptionEligibilityConfig(), min_reward_risk_ratio
     )
@@ -185,12 +189,22 @@ def evaluate_setup_chain(
             "No valid debit spread could be constructed from eligible contracts.",
         )
     best = candidates[0]
-    qualified = next((item for item in candidates if item.meets_minimum_reward_risk), None)
+    within_risk = [item for item in candidates if item.max_loss <= max_risk_per_trade]
+    qualified = next((item for item in within_risk if item.meets_minimum_reward_risk), None)
     if qualified is None:
-        return OptionStrategyResult(
-            setup, chain.expiration_date, None, best.reward_risk_ratio, rejected,
-            f"No debit spread meets the minimum {min_reward_risk_ratio}:1 reward/risk requirement.",
+        if not within_risk:
+            lowest_loss = min(item.max_loss for item in candidates)
+            reason = (
+                f"No debit spread fits the configured ${max_risk_per_trade} per-trade risk limit; "
+                f"lowest candidate maximum loss is ${lowest_loss}."
+            )
+            return OptionStrategyResult(setup, chain.expiration_date, None, best.reward_risk_ratio, rejected, reason)
+        best_allowed = max(item.reward_risk_ratio for item in within_risk)
+        reason = (
+            f"No debit spread within the configured ${max_risk_per_trade} per-trade risk limit "
+            f"meets the minimum {min_reward_risk_ratio}:1 reward/risk requirement."
         )
+        return OptionStrategyResult(setup, chain.expiration_date, None, best_allowed, rejected, reason)
     return OptionStrategyResult(
         setup, chain.expiration_date, qualified, best.reward_risk_ratio, rejected,
         "Selected the highest-ranked debit spread meeting the reward/risk threshold.",
@@ -203,6 +217,7 @@ def evaluate_qualified_setups(
     *,
     config: OptionEligibilityConfig | None = None,
     min_reward_risk_ratio: Decimal = Decimal("1.5"),
+    max_risk_per_trade: Decimal = Decimal("500"),
     as_of_date: date | None = None,
     instrument_type: str = "EQUITY",
 ) -> QualifiedOptionsBatch:
@@ -250,6 +265,7 @@ def evaluate_qualified_setups(
             results.append(evaluate_setup_chain(
                 setup, chain_cache[cache_key], config=config,
                 min_reward_risk_ratio=min_reward_risk_ratio,
+                max_risk_per_trade=max_risk_per_trade,
             ))
         except (RuntimeError, ValueError, TypeError) as exc:  # isolate data/provider failures
             errors[key] = str(exc)

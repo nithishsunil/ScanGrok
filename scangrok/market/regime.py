@@ -186,3 +186,80 @@ def detect_market_regime(
         atr_pct=atr_pct,
         bars=bars,
     )
+
+
+
+def calculate_adx(data: pd.DataFrame, period: int = 14) -> float | None:
+    """Return the latest Wilder ADX value from OHLC bars, or None if unavailable."""
+    if period < 2:
+        raise ValueError("ADX period must be at least 2.")
+    required = {"high", "low", "close"}
+    if not required.issubset(data.columns) or len(data) < period * 2 + 1:
+        return None
+    prices = data[["high", "low", "close"]].astype(float)
+    if not np.isfinite(prices.to_numpy()).all():
+        return None
+    high, low, close = prices["high"], prices["low"], prices["close"]
+    up_move = high.diff()
+    down_move = -low.diff()
+    plus_dm = up_move.where((up_move > down_move) & (up_move > 0), 0.0)
+    minus_dm = down_move.where((down_move > up_move) & (down_move > 0), 0.0)
+    previous_close = close.shift(1)
+    true_range = pd.concat(
+        [(high - low), (high - previous_close).abs(), (low - previous_close).abs()],
+        axis=1,
+    ).max(axis=1)
+    smoothing = lambda series: series.ewm(  # noqa: E731
+        alpha=1 / period, adjust=False, min_periods=period
+    ).mean()
+    atr = smoothing(true_range)
+    plus_di = 100 * smoothing(plus_dm) / atr.replace(0, np.nan)
+    minus_di = 100 * smoothing(minus_dm) / atr.replace(0, np.nan)
+    denominator = (plus_di + minus_di).replace(0, np.nan)
+    dx = 100 * (plus_di - minus_di).abs() / denominator
+    adx = dx.ewm(alpha=1 / period, adjust=False, min_periods=period).mean()
+    value = adx.iloc[-1]
+    return float(value) if pd.notna(value) and np.isfinite(value) else None
+
+
+def classify_vix_regime(
+    data: pd.DataFrame | None,
+    *,
+    high_level: float = 25.0,
+    extreme_level: float = 35.0,
+    daily_spike_pct: float = 10.0,
+    five_day_spike_pct: float = 20.0,
+    last_bar_incomplete: bool = False,
+) -> dict[str, object]:
+    """Classify VIX level and short-term acceleration using completed daily closes."""
+    if data is None or "close" not in data:
+        return {"status": "PENDING_VIX_DATA", "regime": "UNKNOWN",
+                "reason": "VIX daily history is unavailable."}
+    closes = pd.to_numeric(data["close"], errors="coerce").dropna()
+    if last_bar_incomplete and len(closes):
+        closes = closes.iloc[:-1]
+    if len(closes) < 6 or not np.isfinite(closes.to_numpy(dtype=float)).all():
+        return {"status": "PENDING_VIX_DATA", "regime": "UNKNOWN",
+                "reason": "At least six valid completed VIX closes are required."}
+    values = closes.to_numpy(dtype=float)
+    if np.any(values <= 0):
+        return {"status": "PENDING_VIX_DATA", "regime": "UNKNOWN",
+                "reason": "VIX history contains invalid non-positive values."}
+    level = float(values[-1])
+    daily_change = (values[-1] / values[-2] - 1.0) * 100.0
+    five_day_change = (values[-1] / values[-6] - 1.0) * 100.0
+    spike = daily_change >= daily_spike_pct or five_day_change >= five_day_spike_pct
+    regime = ("EXTREME" if level >= extreme_level else
+              "HIGH" if level >= high_level else
+              "NORMAL" if level >= 15.0 else "LOW")
+    return {
+        "status": "AVAILABLE", "regime": regime, "level": level,
+        "daily_change_pct": daily_change, "five_day_change_pct": five_day_change,
+        "volatility_spike": spike,
+        "premium_selling_permitted_by_vix": bool(regime not in {"HIGH", "EXTREME"} and not spike),
+        "reason": (
+            "VIX level or recent acceleration is elevated; premium-selling structures are blocked."
+            if regime in {"HIGH", "EXTREME"} or spike
+            else "VIX level and recent changes do not trigger the volatility block."
+        ),
+    }

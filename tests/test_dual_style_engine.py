@@ -253,3 +253,44 @@ def test_recent_kdj_cross_must_remain_aligned(
     assert all(result.status == SetupStatus.WATCHLIST for result in directional)
     assert all(result.crossover_recent is False for result in directional)
     assert all("crossover has reversed" in result.reason for result in directional)
+
+
+def test_trade_plan_uses_completed_candle_and_calculates_directional_levels():
+    from scangrok.scanner.trade_plan import build_underlying_price_plan
+    frame = pd.DataFrame({
+        "high": [11.0] * 15 + [12.0, 99.0],
+        "low": [9.0] * 15 + [10.0, 1.0],
+        "close": [10.0] * 15 + [11.0, 50.0],
+    })
+    bullish = build_underlying_price_plan(frame, "BULLISH")
+    bearish = build_underlying_price_plan(frame, "BEARISH")
+    assert bullish is not None and bearish is not None
+    assert bullish["signal_bar_high"] == 12.0
+    assert bullish["signal_bar_low"] == 10.0
+    assert bullish["entry_trigger"] == 12.0
+    assert bullish["stop_loss"] < 10.0
+    assert bullish["target"] > bullish["entry_trigger"]
+    assert bearish["entry_trigger"] == 10.0
+    assert bearish["stop_loss"] > 12.0
+    assert bearish["target"] < bearish["entry_trigger"]
+    assert "newest provider candle excluded" in bullish["calculation_basis"]
+
+
+def test_scan_watchlist_attaches_spy_and_stock_strategy_policy():
+    from scangrok.scanner.multi_ticker_engine import scan_watchlist
+
+    rising = np.linspace(80.0, 120.0, 80)
+    daily = make_ohlc(rising)
+    intraday = make_ohlc(np.linspace(100.0, 110.0, 100))
+    batch = scan_watchlist(
+        {"AAPL": {
+            TradeStyle.SHORT_TERM: intraday,
+            TradeStyle.SWING: daily,
+        }},
+        spy_daily_data=daily,
+    )
+    assert all(result.strategy_policy is not None for result in batch.results)
+    assert all(
+        result.strategy_policy["status"] == "APPROVED_DIRECTIONAL"
+        for result in batch.results
+    )

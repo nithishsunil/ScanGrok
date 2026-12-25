@@ -82,6 +82,16 @@ class YahooOHLCProvider:
             normalized = normalized.sort_index()
         return normalized
 
+    def fetch_daily(self, ticker: str) -> pd.DataFrame:
+        """Fetch normalized daily OHLCV history without requesting intraday bars."""
+        if not isinstance(ticker, str) or not ticker.strip():
+            raise ValueError("Ticker must be a non-empty string.")
+        symbol = ticker.strip().upper()
+        raw = self._history_fetcher(
+            symbol, period=self._daily_period, interval=self._daily_interval
+        )
+        return self._normalize(raw, symbol, self._daily_interval)
+
     def fetch_ticker(self, ticker: str) -> dict[str, pd.DataFrame]:
         if not isinstance(ticker, str) or not ticker.strip():
             raise ValueError("Ticker must be a non-empty string.")
