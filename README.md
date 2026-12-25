@@ -210,7 +210,7 @@ Optional arguments: `--train-fraction`, `--validation-fraction`, and `--minimum-
 
 
 
-## Market-adjusted directional quality research (V16.14)
+## Benchmark-relative directional quality research (V16.14)
 
 V16.14 extends the V16.13 descriptive audit to address a key limitation in
 stock-direction results: a bullish call can appear successful during a broad
@@ -225,11 +225,12 @@ average and negative 20-session momentum; all other cases are MIXED.
 
 The directional-quality report compares:
 - Every eligible decision session (unconditional stock and SPY baselines).
+- All eligible sessions within each UPTREND/DOWNTREND/MIXED stock-trend group.
 - The exact directional-signal dates (matched stock and SPY returns).
-- Matched results by BULLISH/BEARISH signal side.
-- Matched results by UPTREND/DOWNTREND/MIXED stock trend.
-- Signal-side-signed excess return versus SPY. Positive values mean the called
-  direction outperformed SPY on the same dates; they are not options P&L.
+- Matched results by BULLISH/BEARISH signal side and stock-trend group.
+- Signal-side-signed arithmetic excess return versus SPY. Positive values mean
+  the called direction outperformed SPY on the same dates. This is not
+  beta-adjusted alpha, risk-adjusted performance, or options P&L.
 
 Regenerate the source walk-forward report first, then run the analyzer:
 
