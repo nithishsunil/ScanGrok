@@ -165,38 +165,38 @@ def evaluate_scan_options(
     if settings is None:
         settings = load_settings()
     if not isinstance(settings, Mapping):
-            raise TypeError("settings must be a mapping.")
-        options_settings = settings.get("options", {})
-        if not isinstance(options_settings, Mapping):
-            raise ValueError("settings.options must be a mapping.")
-        eligibility_settings = options_settings.get("eligibility", {})
-        provider_settings = options_settings.get("provider", {})
-        brokerage_settings = settings.get("brokerage", {})
-        if not isinstance(brokerage_settings, Mapping):
-            raise ValueError("settings.brokerage must be a mapping.")
-        risk_settings = brokerage_settings.get("risk_limits", {})
-        if not isinstance(risk_settings, Mapping):
-            raise ValueError("settings.brokerage.risk_limits must be a mapping.")
-        if max_risk_per_trade is None and "max_risk_per_trade" in risk_settings:
-            max_risk_per_trade = Decimal(str(risk_settings["max_risk_per_trade"]))
-        if not isinstance(eligibility_settings, Mapping):
-            raise ValueError("settings.options.eligibility must be a mapping.")
-        if not isinstance(provider_settings, Mapping):
-            raise ValueError("settings.options.provider must be a mapping.")
-        if not provider_settings.get("enabled", True):
-            raise ValueError("Options provider is disabled in settings.")
-        if config is None:
-            config = OptionEligibilityConfig.from_mapping(eligibility_settings)
-        if "min_reward_risk_ratio" in options_settings:
-            min_reward_risk_ratio = Decimal(
-                str(options_settings["min_reward_risk_ratio"])
-            )
-        if instrument_type is None:
+        raise TypeError("settings must be a mapping.")
+    options_settings = settings.get("options", {})
+    if not isinstance(options_settings, Mapping):
+        raise ValueError("settings.options must be a mapping.")
+    eligibility_settings = options_settings.get("eligibility", {})
+    provider_settings = options_settings.get("provider", {})
+    brokerage_settings = settings.get("brokerage", {})
+    if not isinstance(brokerage_settings, Mapping):
+        raise ValueError("settings.brokerage must be a mapping.")
+    risk_settings = brokerage_settings.get("risk_limits", {})
+    if not isinstance(risk_settings, Mapping):
+        raise ValueError("settings.brokerage.risk_limits must be a mapping.")
+    if max_risk_per_trade is None and "max_risk_per_trade" in risk_settings:
+        max_risk_per_trade = Decimal(str(risk_settings["max_risk_per_trade"]))
+    if not isinstance(eligibility_settings, Mapping):
+        raise ValueError("settings.options.eligibility must be a mapping.")
+    if not isinstance(provider_settings, Mapping):
+        raise ValueError("settings.options.provider must be a mapping.")
+    if not provider_settings.get("enabled", True):
+        raise ValueError("Options provider is disabled in settings.")
+    if config is None:
+        config = OptionEligibilityConfig.from_mapping(eligibility_settings)
+    if "min_reward_risk_ratio" in options_settings:
+        min_reward_risk_ratio = Decimal(
+            str(options_settings["min_reward_risk_ratio"])
+        )
+    if instrument_type is None:
             instrument_type = str(provider_settings.get("instrument_type", "EQUITY"))
     if instrument_type is None:
         instrument_type = "EQUITY"
     if max_risk_per_trade is None:
-        max_risk_per_trade = Decimal("500")
+        raise ValueError("brokerage.risk_limits.max_risk_per_trade is required in settings.")
     return evaluate_qualified_setups(
         batch.qualified,
         provider,
