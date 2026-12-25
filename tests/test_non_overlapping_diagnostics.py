@@ -50,7 +50,8 @@ def test_v1616_reports_every_eligible_signal_seed_and_metric_ranges():
     assert five["starting_signal_count"] == 50
     assert [run["start_signal_session"] for run in five["runs"]][0] == rows[0]["session"]
     assert len({tuple(run["non_overlapping"]["selected_sessions"]) for run in five["runs"]}) > 1
-    assert "conclusion_changes_sign" in five["conclusion_sign_changes"]["mean_signed_return_pct"]
+    assert five["conclusion_sign_changes"]["mean_signed_return_pct"]["conclusion_changes_sign"] is True
+    assert five["conclusion_sign_changes"]["mean_directionally_signed_excess_pct"]["conclusion_changes_sign"] is True
     assert five["ranges_across_offsets"]["samples"]["min"] <= five["ranges_across_offsets"]["samples"]["max"]
     assert five["ranges_across_offsets"]["hit_rate_pct"]["min"] is not None
 
