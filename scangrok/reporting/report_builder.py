@@ -229,12 +229,18 @@ def render_html(report: Mapping[str, Any]) -> str:
     """Render a self-contained, escaped HTML summary and setup table."""
     summary = report.get("summary", {})
     rows = _csv_rows(report)
-    headings = ("Ticker", "Style", "Direction", "Status", "Quant", "AI", "Options R/R", "Reason")
+    headings = (
+        "Ticker", "Style", "Direction", "Technical", "Quant", "Quant class",
+        "RS", "Setup", "Trend", "RVol", "Liquidity", "AI", "Options R/R", "Reason",
+    )
     body = []
     for row in rows:
         values = (
             row["ticker"], row["style"], row["direction"], row["status"],
-            row["quant_score"], row["ai_score"], row["reward_risk_ratio"],
+            row["quant_score"], row["quant_classification"],
+            row["quant_relative_strength"], row["quant_setup_quality"],
+            row["quant_trend_strength"], row["quant_relative_volume"],
+            row["quant_liquidity"], row["ai_score"], row["reward_risk_ratio"],
             row["technical_reason"],
         )
         body.append("<tr>" + "".join(
