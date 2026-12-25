@@ -36,11 +36,11 @@ def test_both_range_bound_allow_neutral_defined_risk_strategies():
     policy = evaluate_strategy_policy(
         make_daily("RANGE"), make_daily("RANGE"), "BULLISH"
     )
-    assert policy["status"] == "PENDING_VIX_DATA"
-    assert policy["allowed_strategies"] == []
-    assert "IRON_CONDOR" in policy["blocked_strategies"]
-    assert "IRON_BUTTERFLY" in policy["blocked_strategies"]
-    assert "IRON_CONDOR" in policy["pending_data_strategies"]
+    assert policy["status"] == "APPROVED_NEUTRAL"
+    assert "IRON_CONDOR" in policy["allowed_strategies"]
+    assert "IRON_BUTTERFLY" in policy["allowed_strategies"]
+    assert "IRON_CONDOR" not in policy["blocked_strategies"]
+    assert "IRON_BUTTERFLY" not in policy["blocked_strategies"]
 
 
 def test_conflicting_spy_and_stock_trends_block_all_strategies():
@@ -62,6 +62,6 @@ def test_neutral_policy_marks_directional_structures_blocked_and_engine_pending(
         make_daily("RANGE"), make_daily("RANGE"), "BULLISH"
     )
     assert "BULL_CALL_DEBIT_SPREAD" in policy["blocked_strategies"]
-    assert "IRON_CONDOR" not in policy["allowed_strategies"]
-    assert "IRON_CONDOR" in policy["pending_data_strategies"]
-    assert policy["status"] == "PENDING_VIX_DATA"
+    assert "IRON_CONDOR" in policy["allowed_strategies"]
+    assert "IRON_CONDOR" in policy["pending_engine_strategies"]
+    assert "IRON_BUTTERFLY" in policy["pending_engine_strategies"]

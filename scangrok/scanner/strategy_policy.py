@@ -228,7 +228,7 @@ def evaluate_strategy_policy(
             "iv_rank": None,
             "reason": "Historical per-underlying implied-volatility series is not yet integrated; premium-selling strategies remain pending.",
         },
-        "pending_data_strategies": sorted(set(pending_data_strategies) | (premium_selling_candidates if vix_blocked else set())),
+        "pending_data_strategies": pending_data_strategies,
         "pending_engine_strategies": [
             strategy for strategy in allowed
             if strategy not in {"BULL_CALL_DEBIT_SPREAD", "BEAR_PUT_DEBIT_SPREAD"}
