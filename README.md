@@ -178,6 +178,14 @@ option structures, or place orders. A negative signed return or weak hit rate
 is a diagnostic finding, not a trading recommendation.
 
 Interpret the baseline and policy results using matching dates and sample
-counts. This remains an underlying-stock regime study, not an options P&L
-backtest; it excludes option fills, bid/ask spreads, slippage, fees, and
-portfolio-level risk.
+counts. Important: the matched 20-session momentum reference is directionally
+coupled to the policy because bullish/bearish regime classification uses the
+same 20-session return sign. Equal policy and matched-momentum metrics are
+therefore expected on approved directional dates and are not evidence of an
+aggregation defect or independent policy outperformance. Use the new matched
+buy-and-hold metrics as an independent same-date directional reference, and
+review the reported momentum-direction agreement percentage.
+
+This remains an underlying-stock regime study, not an options P&L backtest; it
+excludes option fills, bid/ask spreads, slippage, fees, and portfolio-level
+risk.
