@@ -88,11 +88,6 @@ def test_v1616_reserved_test_offsets_are_isolated_to_test_window():
         for run in test["selection_sensitivity"]["runs"]
         for session in run["non_overlapping"]["selected_sessions"]
     )
-    assert all(
-        session < test_start
-        for run in result["horizons"]["5"]["all_periods"]["selection_sensitivity"]["runs"]
-        for session in []
-    )
 
 
 def test_v1616_empty_signals_are_explicit_not_zero_edge():
