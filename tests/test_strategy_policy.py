@@ -39,6 +39,8 @@ def test_both_range_bound_allow_neutral_defined_risk_strategies():
     assert policy["status"] == "APPROVED_NEUTRAL"
     assert "IRON_CONDOR" in policy["allowed_strategies"]
     assert "IRON_BUTTERFLY" in policy["allowed_strategies"]
+    assert "IRON_CONDOR" not in policy["blocked_strategies"]
+    assert "IRON_BUTTERFLY" not in policy["blocked_strategies"]
 
 
 def test_conflicting_spy_and_stock_trends_block_all_strategies():

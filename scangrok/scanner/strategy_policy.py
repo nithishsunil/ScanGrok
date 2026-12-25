@@ -90,12 +90,7 @@ def evaluate_strategy_policy(
     stock = classify_market_regime(stock_daily, **thresholds)
     spy_regime, stock_regime = spy["regime"], stock["regime"]
     allowed: list[str] = []
-    blocked = [
-        "IRON_CONDOR",
-        "IRON_BUTTERFLY",
-        "NAKED_SHORT_CALL",
-        "NAKED_SHORT_PUT",
-    ]
+    blocked = ["NAKED_SHORT_CALL", "NAKED_SHORT_PUT"]
     reasons: list[str] = []
     status = "BLOCKED"
     if "UNKNOWN" in {spy_regime, stock_regime}:
@@ -130,8 +125,8 @@ def evaluate_strategy_policy(
     else:
         status = "WAIT"
         reasons.append("Combined market regime does not permit a strategy.")
-    if "IRON_CONDOR" not in allowed:
-        blocked.append("DEFINED_RISK_CREDIT_SPREAD") if status != "APPROVED_NEUTRAL" else None
+    if status == "APPROVED_DIRECTIONAL":
+        blocked.extend(["IRON_CONDOR", "IRON_BUTTERFLY", "DEFINED_RISK_CREDIT_SPREAD"])
     if status == "APPROVED_NEUTRAL":
         blocked.extend([
             "LONG_CALL", "LONG_PUT", "BULL_CALL_DEBIT_SPREAD",
@@ -146,8 +141,9 @@ def evaluate_strategy_policy(
                 "BULL_PUT_CREDIT_SPREAD" if direction == "BEARISH" else "BEAR_CALL_CREDIT_SPREAD",
             ] if item not in allowed
         )
-    if status != "APPROVED_DIRECTIONAL" and status != "APPROVED_NEUTRAL":
+    if status not in {"APPROVED_DIRECTIONAL", "APPROVED_NEUTRAL"}:
         blocked.extend([
+            "IRON_CONDOR", "IRON_BUTTERFLY",
             "LONG_CALL", "LONG_PUT", "BULL_CALL_DEBIT_SPREAD",
             "BEAR_PUT_DEBIT_SPREAD", "BULL_PUT_CREDIT_SPREAD",
             "BEAR_CALL_CREDIT_SPREAD", "DEFINED_RISK_CREDIT_SPREAD",
