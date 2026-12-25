@@ -239,3 +239,29 @@ def test_html_shows_sorted_quant_rankings_and_explicit_missing_enrichment_status
     assert research_section.index("NVDA") < research_section.index("AAPL")
     assert "Not run" in html_text
     assert "Not evaluated" in html_text
+
+
+def test_html_splits_technical_qualified_and_quant_rejected_tables_by_style():
+    short_term = _setup()
+    swing = SetupResult(
+        ticker="MSFT", style=TradeStyle.SWING, timeframe="1d",
+        direction=Direction.BEARISH, status=SetupStatus.QUALIFIED,
+        rsi=72.0, k=78.0, d=82.0, j=70.0,
+        crossover_recent=True, reason="Swing bearish crossover.", bars=300,
+    )
+    report = build_scan_report(
+        _batch(short_term, swing),
+        quant_scores={
+            "AAPL_SHORT_TERM_BULLISH": _score(48.0, "REJECT"),
+            "MSFT_SWING_BEARISH": _score(52.0, "REJECT"),
+        },
+    )
+
+    html_text = render_html(report)
+    assert "QUALIFIED — SHORT_TERM (1)" in html_text
+    assert "QUALIFIED — SWING (1)" in html_text
+    assert "REJECTED BY QUANT — SHORT_TERM (1)" in html_text
+    assert "REJECTED BY QUANT — SWING (1)" in html_text
+    assert "a setup can appear in both views" in html_text
+    assert html_text.count("<td>AAPL</td>") >= 2
+    assert html_text.count("<td>MSFT</td>") >= 2
