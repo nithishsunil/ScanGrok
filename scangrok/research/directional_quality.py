@@ -272,7 +272,8 @@ def analyze_directional_signal_quality(
                     "Directional excess is the signal-side-signed stock return "
                     "minus SPY return on the same dates. Positive values indicate "
                     "the called direction outperformed SPY, not necessarily a "
-                    "profitable options strategy."
+                    "profitable options strategy. This arithmetic excess is not "
+                    "beta-adjusted alpha."
                 ),
             },
             "chronological_partitions": split_results,
