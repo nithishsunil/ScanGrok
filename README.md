@@ -148,3 +148,42 @@ as a substitute for verifying actual SIM positions and PnL.
 If a submission request times out, do not rerun it immediately. Check the
 TradeStation SIM order list first; the client intentionally does not retry
 order submissions because the broker may already have received the request.
+
+
+## Historical regime validation (V16.11)
+
+The research-only `validate_regime_walk_forward()` helper evaluates the
+configured SPY/stock ADX and trend rules against subsequent 5-, 10- and
+20-session outcomes. It requires timestamped daily OHLC frames for SPY and
+the stock; VIX history is optional but missing VIX sessions remain explicitly
+pending. The first 55 sessions are warm-up only. Each decision is formed from
+bars dated no later than that session, and future bars are used only to score
+outcomes. The helper does not fit or optimize thresholds.
+
+Example:
+
+```python
+from scangrok.market.yahoo_ohlc_provider import YahooOHLCProvider
+from scangrok.research.regime_validation import validate_regime_walk_forward
+
+provider = YahooOHLCProvider()
+spy = provider.fetch_daily("SPY")
+stock = provider.fetch_daily("AAPL")
+vix = provider.fetch_daily("^VIX")
+
+result = validate_regime_walk_forward(
+    spy,
+    stock,
+    vix_daily=vix,
+    settings=settings["strategy_policy"],
+)
+print(result["horizons"])
+```
+
+Review sample counts alongside directional hit rate, signed forward return,
+range containment and VIX-bucket forward realized volatility. These are
+descriptive historical diagnostics, not options P&L, fill simulation, or a
+guarantee of future performance. The current Yahoo daily provider defaults to
+two years of history, so the output should not be treated as a long-cycle
+validation. Do not change production thresholds based on a single ticker or
+a single sample window.

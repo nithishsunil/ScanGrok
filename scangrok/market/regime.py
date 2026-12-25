@@ -255,7 +255,7 @@ def classify_vix_regime(
     return {
         "status": "AVAILABLE", "regime": regime, "level": level,
         "daily_change_pct": daily_change, "five_day_change_pct": five_day_change,
-        "volatility_spike": bool(spike),
+        "volatility_spike": spike,
         "premium_selling_permitted_by_vix": regime not in {"HIGH", "EXTREME"} and not spike,
         "reason": (
             "VIX level or recent acceleration is elevated; premium-selling structures are blocked."
