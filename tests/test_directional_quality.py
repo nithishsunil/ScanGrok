@@ -13,11 +13,19 @@ def observations(count=200):
             "directional_signal": True,
             "directional_signal_direction": side,
             "vix_regime": "HIGH" if index % 4 == 0 else "NORMAL",
+            "stock_trend_regime": ("UPTREND", "DOWNTREND", "MIXED")[index % 3],
             "outcomes": {
                 "5": {
                     "directionally_signed_return_pct": signed_return,
                     "directional_hit": signed_return > 0,
                     "stock_return_pct": signed_return if side == "BULLISH" else -signed_return,
+                    "spy_return_pct": 0.25,
+                    "stock_minus_spy_return_pct": (
+                        (signed_return if side == "BULLISH" else -signed_return) - 0.25
+                    ),
+                    "directionally_signed_excess_return_pct": (
+                        (signed_return if side == "BULLISH" else -signed_return) - 0.25
+                    ) * (1 if side == "BULLISH" else -1),
                     "momentum_baseline_signed_return_pct": signed_return,
                 },
                 "10": {
@@ -26,6 +34,13 @@ def observations(count=200):
                     "stock_return_pct": (
                         signed_return * 1.5 if side == "BULLISH" else -signed_return * 1.5
                     ),
+                    "spy_return_pct": 0.5,
+                    "stock_minus_spy_return_pct": (
+                        (signed_return * 1.5 if side == "BULLISH" else -signed_return * 1.5) - 0.5
+                    ),
+                    "directionally_signed_excess_return_pct": (
+                        (signed_return * 1.5 if side == "BULLISH" else -signed_return * 1.5) - 0.5
+                    ) * (1 if side == "BULLISH" else -1),
                     "momentum_baseline_signed_return_pct": signed_return * 1.5,
                 },
             },
@@ -97,3 +112,42 @@ def test_quality_report_rejects_duplicate_or_missing_sessions():
     rows[0]["session"] = ""
     with pytest.raises(ValueError, match="unique"):
         analyze_directional_signal_quality(rows, horizons=(5,))
+
+
+
+def test_v1614_benchmark_comparison_uses_all_sessions_and_matched_signal_dates():
+    rows = observations(200)
+    for index, row in enumerate(rows):
+        if index % 2:
+            row["directional_signal"] = False
+            row["directional_signal_direction"] = None
+
+    result = analyze_directional_signal_quality(
+        rows, horizons=(5, 10), minimum_interpretive_samples=5
+    )
+    comparison = result["horizons"]["5"]["benchmark_comparison"]
+
+    assert comparison["all_decision_sessions"]["stock"]["samples"] == 200
+    assert comparison["all_decision_sessions"]["spy"]["samples"] == 200
+    assert comparison["matched_signal_dates"]["stock"]["samples"] == 100
+    assert comparison["matched_signal_dates"]["spy"]["samples"] == 100
+    assert comparison["matched_signal_dates"]["directional_excess"]["samples"] == 100
+    assert comparison["matched_signal_dates_by_side"]["BULLISH"]["stock"]["samples"] == 50
+    assert comparison["matched_signal_dates_by_side"]["BEARISH"]["stock"]["samples"] == 50
+    assert set(comparison["matched_signal_dates_by_stock_trend"]) == {
+        "UPTREND", "DOWNTREND", "MIXED"
+    }
+
+
+def test_v1614_benchmark_metrics_expose_missing_spy_data_as_missing():
+    rows = observations(200)
+    for row in rows:
+        for outcome in row["outcomes"].values():
+            outcome.pop("spy_return_pct")
+            outcome.pop("stock_minus_spy_return_pct")
+            outcome.pop("directionally_signed_excess_return_pct")
+
+    result = analyze_directional_signal_quality(rows, horizons=(5,))
+    comparison = result["horizons"]["5"]["benchmark_comparison"]
+    assert comparison["matched_signal_dates"]["spy"]["samples"] == 0
+    assert comparison["matched_signal_dates"]["directional_excess"]["mean_pct"] is None
