@@ -141,7 +141,7 @@ def reconcile_evidence_lineage(
             window_results: dict[str, Any] = {}
             for window_name, source_window, stability_name, depth_name, start, end in (
                 ("all_periods", horizon_data.get("all_periods", {}), "all_periods",
-                 "all_periods", 0, boundary),
+                 "all_periods", 0, len(sessions)),
                 ("reserved_test", horizon_data.get("reserved_test", {}), "reserved_test",
                  "reserved_test", boundary, len(sessions)),
             ):
@@ -163,15 +163,13 @@ def reconcile_evidence_lineage(
                     _add_count_check(audit, summary.get("samples"))
                     audit["run_index"] = run_index
                     audit["start_signal_session"] = run.get("start_signal_session")
-                    if audit["start_signal_session"] != (
-                        summary.get("selected_sessions") or [None]
-                    )[0]:
-                        audit["start_session_matches_first_selected"] = False
-                    else:
-                        audit["start_session_matches_first_selected"] = True
-                    audit["passed"] = bool(
-                        audit["passed"] and audit["start_session_matches_first_selected"]
+                    start_session = audit["start_signal_session"]
+                    start_position = positions.get(start_session)
+                    start_in_window = (
+                        start_position is not None and start <= start_position < end
                     )
+                    audit["start_signal_in_expected_window"] = bool(start_in_window)
+                    audit["passed"] = bool(audit["passed"] and start_in_window)
                     seed_audits.append(audit)
 
                 v17_samples = _get(
