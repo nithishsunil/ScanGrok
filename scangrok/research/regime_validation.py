@@ -143,12 +143,21 @@ def validate_regime_walk_forward(
             else "BEARISH" if momentum_lookback_return < 0
             else None
         )
+        sma_50 = float(stock_history["close"].tail(50).mean())
+        current_close = float(stock.loc[session, "close"])
+        if current_close > sma_50 and momentum_lookback_return > 0:
+            stock_trend_regime = "UPTREND"
+        elif current_close < sma_50 and momentum_lookback_return < 0:
+            stock_trend_regime = "DOWNTREND"
+        else:
+            stock_trend_regime = "MIXED"
         neutral = policy["combined_regime"] == "SPY_RANGE__STOCK_RANGE"
         record: dict[str, Any] = {
             "session": session.date().isoformat(),
             "policy_status": status,
             "spy_regime": str(policy["spy_regime"]["regime"]),
             "stock_regime": stock_regime,
+            "stock_trend_regime": stock_trend_regime,
             "vix_regime": str(policy["market_volatility"]["regime"]),
             "vix_status": str(policy["market_volatility"]["status"]),
             "directional_signal": directional,
@@ -163,14 +172,25 @@ def validate_regime_walk_forward(
                 float(stock["close"].loc[session]),
                 float(stock.loc[common_dates[future_position], "close"]),
             )
-            outcome: dict[str, Any] = {"stock_return_pct": future_return}
+            future_spy_close = float(spy.loc[common_dates[future_position], "close"])
+            spy_return = _percentage_change(
+                float(spy.loc[session, "close"]),
+                future_spy_close,
+            )
+            excess_return = future_return - spy_return
+            outcome: dict[str, Any] = {
+                "stock_return_pct": future_return,
+                "spy_return_pct": spy_return,
+                "stock_minus_spy_return_pct": excess_return,
+            }
             if directional:
-                signed_return = future_return * (
-                    1.0 if stock_regime == "BULLISH" else -1.0
-                )
+                direction_sign = 1.0 if stock_regime == "BULLISH" else -1.0
+                signed_return = future_return * direction_sign
+                signed_excess_return = excess_return * direction_sign
                 outcome.update({
                     "directional_hit": signed_return > 0,
                     "directionally_signed_return_pct": signed_return,
+                    "directionally_signed_excess_return_pct": signed_excess_return,
                 })
             if momentum_baseline_direction is not None:
                 baseline_signed_return = future_return * (

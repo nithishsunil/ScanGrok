@@ -33,6 +33,11 @@ def test_walk_forward_uses_future_bars_only_for_outcomes():
     assert result["horizons"]["5"]["directional_samples"] > 0
     assert result["horizons"]["5"]["directional_hit_rate_pct"] == 100.0
     assert result["horizons"]["10"]["mean_directionally_signed_return_pct"] > 0
+    first = result["observations"][0]
+    assert first["stock_trend_regime"] == "UPTREND"
+    assert first["outcomes"]["5"]["spy_return_pct"] > 0
+    assert first["outcomes"]["5"]["stock_minus_spy_return_pct"] == pytest.approx(0.0)
+    assert "directionally_signed_excess_return_pct" in first["outcomes"]["5"]
 
 
 def test_walk_forward_rejects_insufficient_history():

@@ -86,6 +86,35 @@ def _metrics(rows: list[dict[str, Any]], horizon: str) -> dict[str, Any]:
     }
 
 
+def _benchmark_metrics(rows: list[dict[str, Any]], horizon: str) -> dict[str, Any]:
+    """Compare stock outcomes with SPY on identical decision dates."""
+    fields = {
+        "stock_return_pct": "stock",
+        "spy_return_pct": "spy",
+        "stock_minus_spy_return_pct": "stock_minus_spy",
+        "directionally_signed_excess_return_pct": "directional_excess",
+    }
+    result: dict[str, Any] = {}
+    for source_key, output_key in fields.items():
+        values = [
+            float(item[source_key])
+            for item in (
+                row.get("outcomes", {}).get(horizon, {}) for row in rows
+            )
+            if isinstance(item.get(source_key), (int, float))
+            and np.isfinite(item[source_key])
+        ]
+        result[output_key] = {
+            "samples": len(values),
+            "mean_pct": float(np.mean(values)) if values else None,
+            "median_pct": float(np.median(values)) if values else None,
+            "positive_rate_pct": (
+                float(np.mean(np.asarray(values) > 0) * 100.0) if values else None
+            ),
+        }
+    return result
+
+
 def _side_metrics(rows: list[dict[str, Any]], horizon: str) -> dict[str, Any]:
     return {
         side: _metrics(
@@ -174,12 +203,90 @@ def analyze_directional_signal_quality(
             signal_rows = [row for row in partition_rows if row.get("directional_signal")]
             metrics = _metrics(signal_rows, key)
             metrics["by_side"] = _side_metrics(signal_rows, key)
+            metrics["benchmark_comparison"] = {
+                "all_decision_sessions": _benchmark_metrics(partition_rows, key),
+                "all_decision_sessions_by_stock_trend": {
+                    regime: _benchmark_metrics(
+                        [row for row in partition_rows
+                         if str(row.get("stock_trend_regime", "UNKNOWN")) == regime],
+                        key,
+                    )
+                    for regime in sorted({
+                        str(row.get("stock_trend_regime", "UNKNOWN"))
+                        for row in partition_rows
+                    })
+                },
+                "matched_signal_dates": _benchmark_metrics(signal_rows, key),
+                "matched_signal_dates_by_side": {
+                    side: _benchmark_metrics(
+                        [row for row in signal_rows
+                         if row.get("directional_signal_direction") == side],
+                        key,
+                    )
+                    for side in ("BULLISH", "BEARISH")
+                },
+                "matched_signal_dates_by_stock_trend": {
+                    regime: _benchmark_metrics(
+                        [row for row in signal_rows
+                         if str(row.get("stock_trend_regime", "UNKNOWN")) == regime],
+                        key,
+                    )
+                    for regime in sorted({
+                        str(row.get("stock_trend_regime", "UNKNOWN"))
+                        for row in signal_rows
+                    })
+                },
+            }
             split_results[name] = metrics
         all_signal_rows = [row for row in rows if row.get("directional_signal")]
+        trend_regimes = sorted({
+            str(row.get("stock_trend_regime", "UNKNOWN"))
+            for row in all_signal_rows
+        })
+        benchmark_by_side = {
+            side: _benchmark_metrics(
+                [row for row in all_signal_rows
+                 if row.get("directional_signal_direction") == side],
+                key,
+            )
+            for side in ("BULLISH", "BEARISH")
+        }
+        benchmark_by_trend = {
+            regime: _benchmark_metrics(
+                [row for row in all_signal_rows
+                 if str(row.get("stock_trend_regime", "UNKNOWN")) == regime],
+                key,
+            )
+            for regime in trend_regimes
+        }
         horizon_results[key] = {
             "all_periods": _metrics(all_signal_rows, key),
             "all_periods_by_side": _side_metrics(all_signal_rows, key),
             "all_periods_by_vix_regime": _vix_metrics(all_signal_rows, key),
+            "benchmark_comparison": {
+                "all_decision_sessions": _benchmark_metrics(rows, key),
+                "all_decision_sessions_by_stock_trend": {
+                    regime: _benchmark_metrics(
+                        [row for row in rows
+                         if str(row.get("stock_trend_regime", "UNKNOWN")) == regime],
+                        key,
+                    )
+                    for regime in sorted({
+                        str(row.get("stock_trend_regime", "UNKNOWN"))
+                        for row in rows
+                    })
+                },
+                "matched_signal_dates": _benchmark_metrics(all_signal_rows, key),
+                "matched_signal_dates_by_side": benchmark_by_side,
+                "matched_signal_dates_by_stock_trend": benchmark_by_trend,
+                "interpretation": (
+                    "Directional excess is the signal-side-signed stock return "
+                    "minus SPY return on the same dates. Positive values indicate "
+                    "the called direction outperformed SPY, not necessarily a "
+                    "profitable options strategy. This arithmetic excess is not "
+                    "beta-adjusted alpha."
+                ),
+            },
             "chronological_partitions": split_results,
         }
 
@@ -215,8 +322,10 @@ def analyze_directional_signal_quality(
         "interpretation": (
             "Descriptive evaluation only. The chronological test partition is "
             "reserved for final reporting; no model or threshold is trained. "
-            "Wilson intervals describe hit-rate uncertainty and do not account "
-            "for dependence between overlapping market observations."
+            "SPY comparisons use the same decision dates; all-session baselines "
+            "use every eligible decision session. Directional excess is not "
+            "options P&L. Wilson intervals do not account for overlapping "
+            "market-observation dependence."
         ),
         "horizons": horizon_results,
     }
