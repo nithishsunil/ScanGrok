@@ -6,7 +6,6 @@ change thresholds, recommend trades, or interact with a broker.
 
 from __future__ import annotations
 
-from collections import Counter
 from collections.abc import Sequence
 from typing import Any
 
