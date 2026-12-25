@@ -38,8 +38,44 @@ def _metrics(rows: list[dict[str, Any]], horizon: str) -> dict[str, Any]:
     )
     hits = sum(bool(item.get("directional_hit")) for item in outcomes)
     count = len(outcomes)
+    buy_hold_returns = [
+        float(item["stock_return_pct"])
+        for item in (
+            row.get("outcomes", {}).get(horizon, {}) for row in rows
+        )
+        if isinstance(item.get("stock_return_pct"), (int, float))
+        and np.isfinite(item["stock_return_pct"])
+    ]
+    momentum_returns = [
+        float(item["momentum_baseline_signed_return_pct"])
+        for item in (
+            row.get("outcomes", {}).get(horizon, {}) for row in rows
+        )
+        if isinstance(item.get("momentum_baseline_signed_return_pct"), (int, float))
+        and np.isfinite(item["momentum_baseline_signed_return_pct"])
+    ]
     return {
         "samples": count,
+        "matched_buy_and_hold": {
+            "samples": len(buy_hold_returns),
+            "up_session_rate_pct": (
+                float(np.mean(np.asarray(buy_hold_returns) > 0) * 100.0)
+                if buy_hold_returns else None
+            ),
+            "mean_stock_return_pct": (
+                float(np.mean(buy_hold_returns)) if buy_hold_returns else None
+            ),
+        },
+        "matched_momentum": {
+            "samples": len(momentum_returns),
+            "hit_rate_pct": (
+                float(np.mean(np.asarray(momentum_returns) > 0) * 100.0)
+                if momentum_returns else None
+            ),
+            "mean_signed_return_pct": (
+                float(np.mean(momentum_returns)) if momentum_returns else None
+            ),
+        },
         "hit_rate_pct": float(hits / count * 100.0) if count else None,
         "hit_rate_wilson_95pct_ci": _wilson_interval(hits, count),
         "mean_signed_return_pct": float(np.mean(returns)) if count else None,
