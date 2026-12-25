@@ -95,6 +95,13 @@ def reconcile_evidence_lineage(
         "selection_sensitivity": source_versions.get("selection_sensitivity") == "V16.16",
         "signal_stability": source_versions.get("signal_stability") == "V16.17",
     }
+    if not all(version_links.values()):
+        mismatches = [name for name, matches in version_links.items() if not matches]
+        raise ValueError(
+            "evidence-depth source_versions must identify the expected upstream versions: "
+            + ", ".join(mismatches)
+            + "."
+        )
     ticker_sets = [
         set(walk_forward.get("results", {})),
         set(selection_sensitivity.get("results", {})),
