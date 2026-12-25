@@ -1,8 +1,8 @@
-"""V16.15 research-only diagnostics for overlapping forward-return labels.
+"""V16.16 research-only selection-sensitivity diagnostics.
 
-Selects a deterministic, chronological subset of directional signals whose
-forward outcome windows do not overlap. No model fitting, threshold tuning,
-signal changes, options P&L estimates, or broker interactions occur here.
+Evaluates every possible starting offset for chronological non-overlapping
+signal selection. No model fitting, threshold tuning, signal changes, options
+P&L estimates, or broker interactions occur here.
 """
 
 from __future__ import annotations
@@ -68,11 +68,16 @@ def _summarize(rows: list[dict[str, Any]], horizon: str, bootstrap_samples: int,
     }
 
 
-def _select_non_overlapping(rows: list[dict[str, Any]], horizon: int) -> tuple[list[dict[str, Any]], int]:
-    """Greedily keep earliest signals at least horizon decision sessions apart."""
+def _select_non_overlapping(
+    rows: list[dict[str, Any]], horizon: int, start_offset: int = 0
+) -> tuple[list[dict[str, Any]], int]:
+    """Select the earliest eligible signal at/after offset, then space by horizon."""
+    if start_offset < 0 or start_offset >= max(len(rows), 1):
+        raise ValueError("start_offset must identify a row in the supplied window.")
     selected: list[dict[str, Any]] = []
-    last_selected_position = -horizon
-    for position, row in enumerate(rows):
+    last_selected_position = start_offset - horizon
+    for position in range(start_offset, len(rows)):
+        row = rows[position]
         if not row.get("directional_signal"):
             continue
         if position - last_selected_position >= horizon:
@@ -90,19 +95,61 @@ def _partition_test_rows(rows: list[dict[str, Any]], max_horizon: int) -> list[d
     return rows[boundary:]
 
 
+def _metric_range(summaries: list[dict[str, Any]], field: str) -> dict[str, Any]:
+    values = [summary[field] for summary in summaries if summary.get(field) is not None]
+    if not values:
+        return {"min": None, "max": None}
+    return {"min": min(values), "max": max(values)}
+
+
+def _offset_sensitivity(
+    rows: list[dict[str, Any]],
+    horizon: int,
+    horizon_key: str,
+    bootstrap_samples: int,
+    seed: int,
+) -> dict[str, Any]:
+    runs: list[dict[str, Any]] = []
+    summaries: list[dict[str, Any]] = []
+    for offset in range(min(horizon, len(rows))):
+        selected, skipped = _select_non_overlapping(rows, horizon, offset)
+        summary = _summarize(
+            selected, horizon_key, bootstrap_samples, seed + offset
+        )
+        summaries.append(summary)
+        runs.append({
+            "start_offset": offset,
+            "non_overlapping": summary,
+            "signals_excluded_to_remove_overlap": skipped,
+        })
+
+    return {
+        "offset_count": len(runs),
+        "runs": runs,
+        "ranges_across_offsets": {
+            "samples": _metric_range(summaries, "samples"),
+            "hit_rate_pct": _metric_range(summaries, "hit_rate_pct"),
+            "mean_signed_return_pct": _metric_range(summaries, "mean_signed_return_pct"),
+            "mean_directionally_signed_excess_pct": _metric_range(
+                summaries, "mean_directionally_signed_excess_pct"
+            ),
+        },
+    }
+
+
 def analyze_non_overlapping_signal_quality(
     observations: Sequence[dict[str, Any]],
     *,
     horizons: Sequence[int],
     bootstrap_samples: int = 2000,
-    random_seed: int = 1615,
+    random_seed: int = 1616,
 ) -> dict[str, Any]:
-    """Compare ordinary overlapping signal observations with non-overlap samples.
+    """Compare overlapping outcomes and quantify non-overlap start sensitivity.
 
-    The final 20% of decision sessions is treated as a reserved chronological
-    test window. Earlier rows are not used to tune any selection parameters.
-    The greedy selector is fixed and deterministic; bootstrap intervals are
-    descriptive and do not establish independence beyond the non-overlap rule.
+    The final 20% of decision sessions is reserved chronologically. Offset
+    experiments are performed independently within the full-period and
+    reserved-test windows; no test-window results are used to select an offset.
+    Bootstrap intervals are descriptive, not proof of independence.
     """
     if not observations:
         raise ValueError("observations must not be empty.")
@@ -122,7 +169,9 @@ def analyze_non_overlapping_signal_quality(
     for horizon in sorted(set(horizons)):
         key = str(horizon)
         selected_all, skipped_all = _select_non_overlapping(rows, horizon)
-        selected_test, skipped_test = _select_non_overlapping(test_rows, horizon)
+        selected_test, skipped_test = (
+            _select_non_overlapping(test_rows, horizon) if test_rows else ([], 0)
+        )
         results[key] = {
             "all_periods": {
                 "overlapping": _summarize(
@@ -133,6 +182,9 @@ def analyze_non_overlapping_signal_quality(
                     selected_all, key, bootstrap_samples, random_seed + horizon,
                 ),
                 "signals_excluded_to_remove_overlap": skipped_all,
+                "selection_sensitivity": _offset_sensitivity(
+                    rows, horizon, key, bootstrap_samples, random_seed + 10_000 + horizon,
+                ),
             },
             "reserved_test": {
                 "decision_sessions": len(test_rows),
@@ -144,12 +196,28 @@ def analyze_non_overlapping_signal_quality(
                     selected_test, key, bootstrap_samples, random_seed + 1000 + horizon,
                 ),
                 "signals_excluded_to_remove_overlap": skipped_test,
+                "selection_sensitivity": (
+                    _offset_sensitivity(
+                        test_rows, horizon, key, bootstrap_samples,
+                        random_seed + 20_000 + horizon,
+                    )
+                    if test_rows else {
+                        "offset_count": 0,
+                        "runs": [],
+                        "ranges_across_offsets": {
+                            "samples": {"min": None, "max": None},
+                            "hit_rate_pct": {"min": None, "max": None},
+                            "mean_signed_return_pct": {"min": None, "max": None},
+                            "mean_directionally_signed_excess_pct": {"min": None, "max": None},
+                        },
+                    }
+                ),
             },
         }
 
     return {
-        "version": "V16.15",
-        "method": "chronological_greedy_non_overlapping_forward_outcome_diagnostics",
+        "version": "V16.16",
+        "method": "all_start_offsets_chronological_greedy_non_overlapping_sensitivity",
         "research_only": True,
         "model_fitted": False,
         "thresholds_fitted": False,
@@ -161,15 +229,29 @@ def analyze_non_overlapping_signal_quality(
         "last_decision_date": sessions[-1],
         "reserved_test_start": test_rows[0]["session"] if test_rows else None,
         "reserved_test_decision_sessions": len(test_rows),
-        "non_overlap_rule": "After selecting a signal, skip the next horizon-1 decision sessions; select the next eligible signal at least horizon sessions later.",
+        "non_overlap_rule": (
+            "For each offset from 0 through horizon-1, start at that decision-session "
+            "position, select the earliest eligible signal, then select the next signal "
+            "at least horizon decision sessions later."
+        ),
+        "offset_interpretation": (
+            "Each offset is a sensitivity scenario, not a candidate to optimize. "
+            "Ranges describe dependence on the starting position; do not select the "
+            "best-performing offset."
+        ),
         "bootstrap": {
             "method": "percentile bootstrap over selected observations",
             "samples": bootstrap_samples,
             "random_seed": random_seed,
-            "interpretation": "Descriptive intervals only. Non-overlapping windows reduce label overlap but do not remove market-regime dependence or guarantee independent observations.",
+            "interpretation": (
+                "Descriptive intervals only. Non-overlapping windows reduce label "
+                "overlap but do not remove market-regime dependence or guarantee "
+                "independent observations."
+            ),
         },
         "warnings": [
-            "Small non-overlapping samples can produce unstable estimates; inspect sample counts and intervals.",
+            "Offset ranges measure selection-start sensitivity, not a strategy parameter to optimize.",
+            "Small non-overlapping samples can produce unstable estimates; inspect counts and intervals.",
             "The reserved test subset is reported separately and must not be used for tuning.",
             "Underlying stock returns and SPY-relative excess are not options P&L; options liquidity, Greeks, fills, slippage, and fees are not modeled.",
         ],
